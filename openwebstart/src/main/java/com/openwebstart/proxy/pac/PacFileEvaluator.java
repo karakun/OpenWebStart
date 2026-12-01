@@ -37,7 +37,9 @@ exception statement from your version.
 
 package com.openwebstart.proxy.pac;
 
+import com.openwebstart.jvm.ui.dialogs.DialogFactory;
 import net.adoptopenjdk.icedteaweb.Assert;
+import net.adoptopenjdk.icedteaweb.i18n.Translator;
 import net.adoptopenjdk.icedteaweb.io.IOUtils;
 import net.adoptopenjdk.icedteaweb.logging.Logger;
 import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
@@ -45,9 +47,11 @@ import net.adoptopenjdk.icedteaweb.shaded.mozilla.javascript.Context;
 import net.adoptopenjdk.icedteaweb.shaded.mozilla.javascript.ContextFactory;
 import net.adoptopenjdk.icedteaweb.shaded.mozilla.javascript.Function;
 import net.adoptopenjdk.icedteaweb.shaded.mozilla.javascript.Scriptable;
+import net.sourceforge.jnlp.runtime.JNLPRuntime;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Proxy;
 import java.net.SocketPermission;
 import java.net.URI;
 import java.net.URL;
@@ -77,10 +81,12 @@ public class PacFileEvaluator {
     private static final Logger LOG = LoggerFactory.getLogger(PacFileEvaluator.class);
 
     private final String pacHelperFunctionContents;
-    private final String pacContents;
     private final URL pacUrl;
 
     private final PacProxyCache cache;
+    private final ThreadLocal<Boolean> isLoadingPacContent = new ThreadLocal<>();
+
+    private String pacContents;
 
     /**
      * Initialize a new object by using the PAC file located at the given URL.
@@ -93,10 +99,6 @@ public class PacFileEvaluator {
         this.pacUrl = pacUrl;
         try (final InputStream inputStream = PacFileEvaluator.class.getResourceAsStream(PAC_HELPER_FUNCTIONS_FILE)) {
             this.pacHelperFunctionContents = IOUtils.readContentAsUtf8String(inputStream);
-        }
-        try (final InputStream inputStream = pacUrl.openStream()) {
-            //PAC supports ASCII and new versions support UTF-8 -> https://en.wikipedia.org/wiki/Proxy_auto-config#PAC_Character-Encoding
-            this.pacContents = IOUtils.readContentAsUtf8String(inputStream);
         }
     }
 
@@ -114,12 +116,39 @@ public class PacFileEvaluator {
     String getProxies(final URI uri) {
         final String cachedResult = cache.getFromCache(uri);
         if (cachedResult != null) {
+            LOG.debug("Cached PAC result for url '{}' -> '{}'", uri, cachedResult);
             return cachedResult;
+        }
+        // pacUrl.openConnection() must not be called in constructor, otherwise it will initialize HttpURLConnection.userAgent
+        // before System.setProperty(HTTP_AGENT, httpAgent) is called in net.sourceforge.jnlp.JNLPFile
+        if (pacContents == null) {
+            if (isLoadingPacContent.get() != null) {
+                // this flag prevents an infinite loop where loadPacContent() triggers a getProxy()
+                // this is caused by an issue in the JDK: https://bugs.openjdk.java.net/browse/JDK-8144008
+                return null; // null -> NO_PROXY
+            } else {
+                isLoadingPacContent.set(true);
+                pacContents = loadPacContent();
+            }
         }
         final String result = getProxiesWithoutCaching(uri);
         LOG.debug("PAC result for url '{}' -> '{}'", uri, result);
         cache.addToCache(uri, result);
         return result;
+    }
+
+    private String loadPacContent() {
+        LOG.debug("Open PAC url '{}'", pacUrl);
+        // need to open PAC URL without Proxy, otherwise it will call getProxies and throw StackOverflowError after a while
+        try (final InputStream inputStream = pacUrl.openConnection(Proxy.NO_PROXY).getInputStream()) {
+            //PAC supports ASCII and new versions support UTF-8 -> https://en.wikipedia.org/wiki/Proxy_auto-config#PAC_Character-Encoding
+            return IOUtils.readContentAsUtf8String(inputStream);
+        }
+        catch (IOException e) {
+            LOG.warn("Cannot open PAC url '{}' due to {}", pacUrl, e.getMessage());
+            DialogFactory.showErrorDialog(Translator.getInstance().translate("proxy.error.creationFailed"), e);
+            return JNLPRuntime.exit(-1);
+        }
     }
 
     /**
@@ -136,6 +165,7 @@ public class PacFileEvaluator {
         p.add(new RuntimePermission(JAVASCRIPT_RUNTIME_PERMISSION_NAME));
         p.add(new SocketPermission("*", "resolve"));
         p.add(new PropertyPermission(VM_NAME, PROPERTY_READ_ACTION));
+        p.add(new PropertyPermission("rhino.stack.style", PROPERTY_READ_ACTION));
 
         final ProtectionDomain pd = new ProtectionDomain(null, p);
         final AccessControlContext context = new AccessControlContext(new ProtectionDomain[]{pd});
@@ -162,7 +192,7 @@ public class PacFileEvaluator {
                     final Object result = ((Function) functionObj).call(cx, scope, scope, args);
                     //NULL is valid return value:
                     // https://developer.mozilla.org/en-US/docs/Web/HTTP/Proxy_servers_and_tunneling/Proxy_Auto-Configuration_(PAC)_file
-                    return Optional.ofNullable(result).map(r -> r.toString()).orElse(null);
+                    return Optional.ofNullable(result).map(Object::toString).orElse(null);
                 } else {
                     throw new IllegalStateException("'" + PAC_METHOD + "' function not found in pac file");
                 }

@@ -12,6 +12,7 @@ import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 import net.sourceforge.jnlp.config.DeploymentConfiguration;
 
 import java.io.IOException;
+import java.net.ProxySelector;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,7 +28,7 @@ import static com.openwebstart.proxy.windows.WindowsProxyConstants.PROXY_ENABLED
 import static com.openwebstart.proxy.windows.WindowsProxyConstants.PROXY_SERVER_OVERRIDE_VAL;
 import static com.openwebstart.proxy.windows.WindowsProxyConstants.PROXY_SERVER_REGISTRY_VAL;
 
-class WindowsProxyUtils {
+public class WindowsProxyUtils {
 
     private static final Logger LOG = LoggerFactory.getLogger(WindowsProxyUtils.class);
 
@@ -41,25 +42,32 @@ class WindowsProxyUtils {
             if (proxyEnabledValue) {
                 final String proxyServerValue = queryResult.getValue(PROXY_SERVER_REGISTRY_VAL);
                 if (proxyServerValue != null) {
-                    LOG.debug("Proxy server(s) defined ( registry value '" + PROXY_SERVER_REGISTRY_VAL + "'). Will use configured proxy.");
-                    final ProxyConfigurationImpl proxyConfiguration = getProxyConfiguration(queryResult);
+                    LOG.debug("Proxy server(s) defined ( registry value '" + PROXY_SERVER_REGISTRY_VAL + "' = " + proxyServerValue + " ). Will use configured proxy.");
+                    final ProxyConfigurationImpl proxyConfiguration = getProxyConfiguration(queryResult.getValue(PROXY_SERVER_REGISTRY_VAL), queryResult.getValue(PROXY_SERVER_OVERRIDE_VAL));
                     return new ConfigBasedProvider(proxyConfiguration);
                 } else {
                     //TODO: is this correct?
-                    LOG.debug("No proxy server defined ( registry value '" + PROXY_SERVER_REGISTRY_VAL + "'). Will use direct proxy.");
+                    LOG.debug("No proxy server defined ( registry value '" + PROXY_SERVER_REGISTRY_VAL + "' = " + proxyServerValue + " ). Will use direct proxy.");
                     return DirectProxyProvider.getInstance();
                 }
             } else {
-                LOG.debug("Proxy disabled ( registry value '" + PROXY_ENABLED_VAL + "'). Will use direct proxy.");
+                LOG.debug("Proxy disabled ( registry value '" + PROXY_ENABLED_VAL + "' = " + proxyEnabledValue + " ). Will use direct proxy.");
                 return DirectProxyProvider.getInstance();
             }
         }
     }
 
-    private static ProxyConfigurationImpl getProxyConfiguration(final RegistryQueryResult queryResult) {
+    static ProxyProvider createSystemProxy() {
+        if (windowsDefaultProxySelector != null) {
+            return uri -> windowsDefaultProxySelector.select(uri);
+        }
+        return DirectProxyProvider.getInstance();
+    }
+
+    private static ProxyConfigurationImpl getProxyConfiguration(final String proxyServer, final String overrideHostsValue) {
         final ProxyConfigurationImpl proxyConfiguration = new ProxyConfigurationImpl();
 
-        final List<String> hosts = Optional.ofNullable(queryResult.getValue(PROXY_SERVER_REGISTRY_VAL))
+        final List<String> hosts = Optional.ofNullable(proxyServer)
                 .map(v -> v.split(Pattern.quote(";")))
                 .map(Arrays::asList)
                 .orElse(Collections.emptyList());
@@ -69,14 +77,28 @@ class WindowsProxyUtils {
             proxyConfiguration.setUseHttpForHttpsAndFtp(true);
             proxyConfiguration.setUseHttpForSocks(true);
 
-            final String[] split = hosts.get(0).split(Pattern.quote(":"), 2);
-            if (split.length == 1) {
-                //TODO: Default port??
-                throw new IllegalStateException("No port defined!");
-            } else {
-                //TODO: We need to check port behavior on win
-                proxyConfiguration.setHttpHost(split[0]);
-                proxyConfiguration.setHttpPort(Integer.parseInt(split[1]));
+            String proxyString = hosts.get(0);
+            try {
+                if (!proxyString.contains("://")) {
+                    proxyString = "http://" + proxyString;
+                }
+
+                URL url = new URL(proxyString);
+                String protocol = url.getProtocol();
+                String host = url.getHost();
+                int port = url.getPort();
+
+                if (port == -1) {
+                    LOG.error("Port missing in Proxy " + hosts.get(0));
+                    throw new IllegalStateException("Port missing in Proxy " + hosts.get(0));
+                }
+
+                proxyConfiguration.setHttpHost(host);
+                proxyConfiguration.setHttpPort(port);
+                LOG.debug("Using proxy " + hosts.get(0));
+            } catch (Exception e) {
+                LOG.error("Malformed Proxy " + hosts.get(0));
+                throw new IllegalStateException("Malformed Proxy " + hosts.get(0));
             }
         } else if (hosts.size() == 0) {
             //TODO: How does windows behave???
@@ -99,9 +121,9 @@ class WindowsProxyUtils {
                 proxyConfiguration.setSocksPort(port);
             });
         }
-        final String overrideHostsValue = queryResult.getValue(PROXY_SERVER_OVERRIDE_VAL);
+
         if (overrideHostsValue != null) {
-            Arrays.asList(overrideHostsValue.split(Pattern.quote(";"))).forEach(p -> proxyConfiguration.addToBypassList(p));
+            Arrays.asList(overrideHostsValue.split(Pattern.quote(";"))).forEach(proxyConfiguration::addToBypassList);
         }
         proxyConfiguration.setBypassLocal(proxyConfiguration.getBypassList().contains(EXCLUDE_LOCALHOST_MAGIC_VALUE));
         return proxyConfiguration;
@@ -127,4 +149,6 @@ class WindowsProxyUtils {
             //TODO: LOG
         }
     }
+
+    public static ProxySelector windowsDefaultProxySelector = null;
 }

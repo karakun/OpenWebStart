@@ -21,6 +21,7 @@ import static com.openwebstart.config.OwsDefaultsProvider.ALLOW_VENDOR_FROM_JNLP
 import static com.openwebstart.config.OwsDefaultsProvider.CUSTOM_JVM_LOCATION;
 import static com.openwebstart.config.OwsDefaultsProvider.DEFAULT_JVM_DOWNLOAD_SERVER;
 import static com.openwebstart.config.OwsDefaultsProvider.EXCLUDE_DEFAULT_JVM_LOCATION;
+import static com.openwebstart.config.OwsDefaultsProvider.JVM_CACHE_CLEANUP_ENABLED;
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_CACHE_DIR;
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_SERVER_WHITELIST;
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_SUPPORTED_VERSION_RANGE;
@@ -28,10 +29,19 @@ import static com.openwebstart.config.OwsDefaultsProvider.JVM_UPDATE_STRATEGY;
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_VENDOR;
 import static com.openwebstart.config.OwsDefaultsProvider.MAX_DAYS_UNUSED_IN_JVM_CACHE;
 import static com.openwebstart.config.OwsDefaultsProvider.SEARCH_FOR_LOCAL_JVM_ON_STARTUP;
+import static com.openwebstart.config.OwsDefaultsProvider.SHORTCUT_UPDATE_STRATEGY;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_ASSUME_FILE_STEM_IN_CODEBASE;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_CACHE_MAX_SIZE;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_CONSOLE_STARTUP_MODE;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_CREATE_DESKTOP_SHORTCUT;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_ENABLE_APPLICATION_LOGGING_TOCONSOLE;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_ENABLE_DEBUG_LOGGING;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_ENABLE_LOGGING_OF_JNLP_FILE_CONTENT;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_ENABLE_LOGGING_TOFILE;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_ENABLE_MANIFEST_ATTRIBUTES_CHECK;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_HTTPCONNECTION_CONNECT_TIMEOUT;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_HTTPCONNECTION_READ_TIMEOUT;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_HTTPCONNECTION_REQUEST_INTERVAL;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_HTTPS_DONT_ENFORCE;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_JVM_ARGS_WHITELIST;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_AUTO_CONFIG_URL;
@@ -43,7 +53,13 @@ import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_HTTP_
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_HTTP_PORT;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_SAME;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_TYPE;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_SECURITY_DISABLE_RESTRICTED_FILES;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_NOSECURITY;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_SECURITY_SERVER_WHITELIST;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_USER_CACHE_DIR;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_USER_LOG_DIR;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_USER_SECURITY_POLICY;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_USER_SECURITY_POLICY_CHECK;
 import static net.sourceforge.jnlp.runtime.JNLPRuntime.getConfiguration;
 
 class InitialConfigurationCheck {
@@ -63,6 +79,7 @@ class InitialConfigurationCheck {
             JVM_SUPPORTED_VERSION_RANGE,
             SEARCH_FOR_LOCAL_JVM_ON_STARTUP,
             EXCLUDE_DEFAULT_JVM_LOCATION,
+            JVM_CACHE_CLEANUP_ENABLED,
             CUSTOM_JVM_LOCATION,
             KEY_PROXY_HTTP_HOST,
             KEY_PROXY_HTTPS_HOST,
@@ -77,10 +94,25 @@ class InitialConfigurationCheck {
             KEY_HTTPS_DONT_ENFORCE,
             KEY_ASSUME_FILE_STEM_IN_CODEBASE,
             KEY_SECURITY_SERVER_WHITELIST,
+            KEY_ENABLE_MANIFEST_ATTRIBUTES_CHECK,
             MAX_DAYS_UNUSED_IN_JVM_CACHE,
             KEY_ENABLE_DEBUG_LOGGING,
             KEY_ENABLE_LOGGING_TOFILE,
             KEY_JVM_ARGS_WHITELIST,
+            KEY_CREATE_DESKTOP_SHORTCUT,
+            KEY_HTTPCONNECTION_CONNECT_TIMEOUT,
+            KEY_HTTPCONNECTION_READ_TIMEOUT,
+            KEY_HTTPCONNECTION_REQUEST_INTERVAL,
+            SHORTCUT_UPDATE_STRATEGY,
+            KEY_USER_SECURITY_POLICY,
+            KEY_USER_SECURITY_POLICY_CHECK,
+            KEY_USER_CACHE_DIR,
+            KEY_USER_LOG_DIR,
+            KEY_ENABLE_LOGGING_OF_JNLP_FILE_CONTENT,
+            KEY_SECURITY_DISABLE_RESTRICTED_FILES,
+            KEY_CONSOLE_STARTUP_MODE,
+            KEY_ENABLE_APPLICATION_LOGGING_TOCONSOLE,
+            KEY_NOSECURITY,
 
             UpdatePanelConfigConstants.CHECK_FOR_UPDATED_PARAM_NAME,
             UpdatePanelConfigConstants.CHECK_FOR_UPDATED_NOW_PARAM_NAME,

@@ -4,6 +4,7 @@ import com.install4j.api.update.UpdateSchedule;
 import com.openwebstart.jvm.PathAndFiles;
 import com.openwebstart.jvm.RuntimeUpdateStrategy;
 import com.openwebstart.jvm.runtimes.Vendor;
+import com.openwebstart.os.ShortcutUpdateStrategy;
 import com.openwebstart.update.UpdatePanelConfigConstants;
 import net.adoptopenjdk.icedteaweb.config.ValidatorFactory;
 import net.sourceforge.jnlp.config.DefaultsProvider;
@@ -28,6 +29,7 @@ public class OwsDefaultsProvider implements DefaultsProvider {
     public static final String ALLOW_DOWNLOAD_SERVER_FROM_JNLP = "ows.jvm.manager.server.allowFromJnlp";
     public static final String JVM_SERVER_WHITELIST = "ows.jvm.manager.server.allowFromJnlp.whitelist";
     public static final String JVM_CACHE_DIR = "ows.jvm.manager.cache.dir";
+    public static final String JVM_CACHE_CLEANUP_ENABLED = "ows.jvm.manager.cache.cleanup";
     public static final String JVM_VENDOR = "ows.jvm.manager.vendor";
     public static final String ALLOW_VENDOR_FROM_JNLP = "ows.jvm.manager.vendor.allowFromJnlp";
     public static final String JVM_UPDATE_STRATEGY = "ows.jvm.manager.updateStrategy";
@@ -48,12 +50,20 @@ public class OwsDefaultsProvider implements DefaultsProvider {
 
     public static final String APPLICATION_MANAGER_ACTIVE = "ows.experimental.applicationManager.active";
 
-
     public static final RuntimeUpdateStrategy DEFAULT_UPDATE_STRATEGY = RuntimeUpdateStrategy.ASK_FOR_UPDATE_ON_LOCAL_MATCH;
+
+    public static final String SHORTCUT_UPDATE_STRATEGY = "ows.shortcut.update.strategy";
+    public static final ShortcutUpdateStrategy DEFAULT_SHORTCUT_UPDATE_STRATEGY = ShortcutUpdateStrategy.OVERWRITE;
+    public static final String ENABLE_CLIENT_CERT_IMPORT = "ows.security.enableClientCertImport";
 
     @Override
     public List<Setting> getDefaults() {
         return Arrays.asList(
+                Setting.createDefault(
+                        "ows.install4j.propertyUpdate",
+                        null,
+                        null
+                ),
                 Setting.createDefault(
                         SHOW_PROXY_UNSUPPORTED_NOTIFICATIONS,
                         Boolean.TRUE.toString(),
@@ -100,6 +110,11 @@ public class OwsDefaultsProvider implements DefaultsProvider {
                         ValidatorFactory.createFilePathValidator()
                 ),
                 Setting.createDefault(
+                        JVM_CACHE_CLEANUP_ENABLED,
+                        Boolean.TRUE.toString(),
+                        ValidatorFactory.createBooleanValidator()
+                ),
+                Setting.createDefault(
                         DEFAULT_JVM_DOWNLOAD_SERVER,
                         DEFAULT_JVM_DOWNLOAD_SERVER_DEFAULT_VALUE,
                         ValidatorFactory.createUrlValidator()
@@ -108,6 +123,11 @@ public class OwsDefaultsProvider implements DefaultsProvider {
                         ALLOW_DOWNLOAD_SERVER_FROM_JNLP,
                         Boolean.FALSE.toString(),
                         ValidatorFactory.createBooleanValidator()
+                ),
+                Setting.createDefault(
+                        JVM_SERVER_WHITELIST,
+                        null,
+                        null
                 ),
                 Setting.createDefault(
                         JVM_VENDOR,
@@ -175,6 +195,20 @@ public class OwsDefaultsProvider implements DefaultsProvider {
                         CUSTOM_JVM_LOCATION,
                         null,
                         null
+                ),
+                Setting.createDefault(
+                        SHORTCUT_UPDATE_STRATEGY,
+                        DEFAULT_SHORTCUT_UPDATE_STRATEGY.name(),
+                        ValidatorFactory.createStringValidator(
+                                Stream.of(ShortcutUpdateStrategy.values())
+                                        .map(Enum::name)
+                                        .toArray(String[]::new)
+                        )
+                ),
+                Setting.createDefault(
+                        ENABLE_CLIENT_CERT_IMPORT,
+                        Boolean.FALSE.toString(),
+                        ValidatorFactory.createBooleanValidator()
                 )
         );
     }

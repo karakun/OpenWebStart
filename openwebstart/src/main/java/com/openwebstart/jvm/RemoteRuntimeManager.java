@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static com.openwebstart.jvm.runtimes.Vendor.ANY_VENDOR;
 
@@ -78,7 +79,7 @@ class RemoteRuntimeManager {
                     final HttpGetRequest request = new HttpGetRequest(endpointForRequest);
                     try (final HttpResponse response = request.handle()) {
                         final String jsonContent = IOUtils.readContentAsUtf8String(response.getContentStream());
-                        final RemoteRuntimeList receivedList = JsonHandler.getInstance().fromJson(jsonContent, RemoteRuntimeList.class);
+                        final RemoteRuntimeList receivedList = parseRemoteRuntimeJson(jsonContent);
                         cache.set(new RemoteRuntimeManagerCache(endpointForRequest, receivedList));
                         return receivedList;
                     }
@@ -94,6 +95,10 @@ class RemoteRuntimeManager {
 
     }
 
+    RemoteRuntimeList parseRemoteRuntimeJson(final String jsonContent) {
+        return JsonHandler.getInstance().fromJson(jsonContent, RemoteRuntimeList.class);
+    }
+
     private Optional<RemoteJavaRuntime> selectBestRuntime(List<RemoteJavaRuntime> remoteRuntimes, VersionString versionString, Vendor vendor, OperationSystem operationSystem) {
         final LocalRuntimeManager localRuntimeManager = LocalRuntimeManager.getInstance();
         return remoteRuntimes.stream()
@@ -101,7 +106,7 @@ class RemoteRuntimeManager {
                 .filter(r -> Objects.equals(vendor, ANY_VENDOR) || Objects.equals(vendor, r.getVendor()))
                 .filter(r -> versionString.contains(r.getVersion()))
                 .filter(r -> Optional.ofNullable(RuntimeManagerConfig.getSupportedVersionRange()).map(v -> v.contains(r.getVersion())).orElse(true))
-                .filter(r -> !localRuntimeManager.hasManagedRuntime(r.getVersion(), r.getVendor()))
+                .filter(r -> !localRuntimeManager.hasManagedRuntime(r.getVersion(), r.getVendor(), r.getOperationSystem()))
                 .max(new RuntimeVersionComparator(versionString));
     }
 

@@ -1,9 +1,9 @@
 package com.openwebstart.os.linux;
 
 import com.openwebstart.os.MenuAndDesktopEntriesFactory;
-import com.openwebstart.os.ScriptFactory;
 import com.openwebstart.util.ProcessResult;
 import com.openwebstart.util.ProcessUtil;
+import net.adoptopenjdk.icedteaweb.JavaSystemPropertiesConstants;
 import net.adoptopenjdk.icedteaweb.io.FileUtils;
 import net.adoptopenjdk.icedteaweb.jnlp.element.information.IconKind;
 import net.adoptopenjdk.icedteaweb.logging.Logger;
@@ -11,6 +11,7 @@ import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 import net.sourceforge.jnlp.JNLPFile;
 import net.sourceforge.jnlp.cache.CacheUtil;
 import net.sourceforge.jnlp.config.PathsAndFiles;
+import net.sourceforge.jnlp.util.RestrictedFileUtils;
 import net.sourceforge.jnlp.util.XDesktopEntry;
 
 import java.io.File;
@@ -18,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,13 +34,13 @@ public class LinuxEntryFactory implements MenuAndDesktopEntriesFactory {
     private static final Logger LOG = LoggerFactory.getLogger(LinuxEntryFactory.class);
 
     @Override
-    public void updateDesktopEntry(final JNLPFile file) {
-
+    public void updateDesktopEntry(final JNLPFile file) throws Exception {
+        createDesktopEntry(file);
     }
 
     @Override
-    public void updateMenuEntry(final JNLPFile file) {
-
+    public void updateMenuEntry(final JNLPFile file) throws IOException {
+        createMenuEntry(file);
     }
 
     @Override
@@ -50,9 +52,10 @@ public class LinuxEntryFactory implements MenuAndDesktopEntriesFactory {
             throw new IOException(shortcutFile.getParentFile().toString());
         }
 
-        FileUtils.createRestrictedFile(shortcutFile);
+        RestrictedFileUtils.createRestrictedFile(shortcutFile);
         FileUtils.saveFileUtf8(getContent(file, false, iconLocation), shortcutFile);
 
+        LOG.debug("Creating Desktop Entry at {}", shortcutFile.getCanonicalPath());
         final ProcessBuilder pb = new ProcessBuilder("xdg-desktop-icon", "install", "--novendor",
                 shortcutFile.getCanonicalPath());
 
@@ -158,7 +161,7 @@ public class LinuxEntryFactory implements MenuAndDesktopEntriesFactory {
         if (file.getInformation().getVendor() != null) {
             fileContents += "X-Vendor=" + sanitize(file.getInformation().getVendor()) + "\n";
         }
-        fileContents += "Exec=" + ScriptFactory.createStartScript(file) + "\n";
+        fileContents += "Exec=" + createStartScript(file) + "\n";
         return fileContents;
     }
 
@@ -205,5 +208,14 @@ public class LinuxEntryFactory implements MenuAndDesktopEntriesFactory {
 
         final String targetName = UUID.randomUUID().toString();
         return new File(iconsDir, targetName);
+    }
+
+    private static String createStartScript(final JNLPFile jnlpFile) {
+        final String executable = System.getProperty(JavaSystemPropertiesConstants.ITW_BIN_LOCATION);
+        if (!Files.isExecutable(Paths.get(executable))) {
+            throw new IllegalStateException("Can not find executable");
+        }
+        final URL jnlpLocation = Optional.ofNullable(jnlpFile.getSourceLocation()).orElse(jnlpFile.getFileLocation());
+        return "\"" + executable + "\" \"" + jnlpLocation + "\"";
     }
 }

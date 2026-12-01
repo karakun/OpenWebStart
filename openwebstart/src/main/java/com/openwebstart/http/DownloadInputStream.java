@@ -7,6 +7,7 @@ import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.security.DigestInputStream;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
@@ -17,13 +18,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
+import static com.openwebstart.http.ConnectionUtils.HashAlgorithm.SHA_256;
+import static java.util.concurrent.TimeUnit.SECONDS;
+
 public class DownloadInputStream extends InputStream {
 
     private static final Logger LOG = LoggerFactory.getLogger(DownloadInputStream.class);
 
     private final List<Consumer<Double>> downloadPercentageListeners;
-
-    private final List<Consumer<Long>> downloadStartListeners;
 
     private final List<Consumer<Long>> downloadDoneListeners;
 
@@ -31,7 +33,11 @@ public class DownloadInputStream extends InputStream {
 
     private final DigestInputStream wrappedStream;
 
+    private final CompletableFuture<byte[]> hash;
+
     private final long dataSize;
+
+    private final URL connectionUrl;
 
     private final AtomicLong updateChunkSize;
 
@@ -44,11 +50,12 @@ public class DownloadInputStream extends InputStream {
     private final DownloadType downloadType;
 
     public DownloadInputStream(HttpResponse response) throws IOException {
-        this(response.getContentStream(), response.getContentSize());
+        this(response.getContentStream(), response.getContentSize(), response.getConnectionUrl());
     }
 
-    public DownloadInputStream(final InputStream inputStream, final long dataSize) {
+    public DownloadInputStream(final InputStream inputStream, final long dataSize, URL connectionUrl) {
         this.dataSize = dataSize > 0 ? dataSize : -1;
+        this.connectionUrl = connectionUrl;
         if (dataSize > 0) {
             downloadType = DownloadType.NORMAL;
         } else {
@@ -58,7 +65,6 @@ public class DownloadInputStream extends InputStream {
         this.lastUpdateSize = new AtomicLong(0);
         this.firstRead = new AtomicBoolean(true);
         this.downloadPercentageListeners = new CopyOnWriteArrayList<>();
-        this.downloadStartListeners = new CopyOnWriteArrayList<>();
         this.downloadDoneListeners = new CopyOnWriteArrayList<>();
         this.onErrorListeners = new CopyOnWriteArrayList<>();
         this.updateChunkSize = new AtomicLong(1000);
@@ -66,8 +72,9 @@ public class DownloadInputStream extends InputStream {
             this.updateChunkSize.set(dataSize / 1000);
         }
 
+        hash = new CompletableFuture<>();
         try {
-            this.wrappedStream = ConnectionUtils.createMD5HashStream(inputStream);
+            this.wrappedStream = ConnectionUtils.createHashStream(inputStream, SHA_256);
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException("No HASH_ALGORITHM support");
         }
@@ -81,9 +88,7 @@ public class DownloadInputStream extends InputStream {
     }
 
     public CompletableFuture<String> getHash() {
-        final CompletableFuture<String> future = new CompletableFuture<>();
-        addDownloadDoneListener(size -> future.complete(ConnectionUtils.toHex(wrappedStream.getMessageDigest().digest())));
-        return future;
+        return hash.thenApply(ConnectionUtils::toHex);
     }
 
     public DownloadType getDownloadType() {
@@ -158,12 +163,6 @@ public class DownloadInputStream extends InputStream {
         }
     }
 
-    public Subscription addDownloadStartListener(final Consumer<Long> listener) {
-        Assert.requireNonNull(listener, "listener");
-        downloadStartListeners.add(listener);
-        return () -> downloadStartListeners.remove(listener);
-    }
-
     public Subscription addDownloadPercentageListener(final Consumer<Double> listener) {
         Assert.requireNonNull(listener, "listener");
         downloadPercentageListeners.add(listener);
@@ -183,17 +182,28 @@ public class DownloadInputStream extends InputStream {
     }
 
     private void onDone() {
-        LOG.debug("Download of size {} done", dataSize);
-        downloadDoneListeners.forEach(l -> l.accept(dataSize));
+        if (!hash.isDone()) {
+            LOG.debug("Done Download of size {} from {}", downloaded.get(), connectionUrl);
+            hash.complete(wrappedStream.getMessageDigest().digest());
+            logHash();
+            downloadDoneListeners.forEach(l -> l.accept(dataSize));
+        }
+    }
+
+    private void logHash() {
+        try {
+            LOG.debug("Done Download SHA-256 checksum {} from {}", getHash().get(5, SECONDS), connectionUrl);
+        } catch (Exception e) {
+            LOG.warn("Could not get Download checksum {}", e.getMessage());
+        }
     }
 
     private void onStart() {
-        LOG.debug("Downloaded of size {} started", dataSize);
-        downloadStartListeners.forEach(l -> l.accept(dataSize));
+        LOG.debug("Download of size {} started from {}", dataSize, connectionUrl);
     }
 
     private void onError(final Exception e) {
-        LOG.debug("Downloaded of size {} started", dataSize);
+        LOG.error("Error {} while downloading URL {}",e.getMessage(), connectionUrl);
         onErrorListeners.forEach(l -> l.accept(e));
     }
 

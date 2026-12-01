@@ -85,7 +85,7 @@ public class JvmManagerDemo {
         serverRuntimePanel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
         runtimes.forEach(r -> {
-            final JCheckBox checkBox = new JCheckBox(r.getVersion() + "-" + r.getVendor() + "-" + r.getOperationSystem().getName());
+            final JCheckBox checkBox = new JCheckBox(r.getVersion() + "-" + r.getVendor() + "-" + r.getOperationSystem().getDescription());
             checkBox.addItemListener(e -> {
                 if (checkBox.isSelected()) {
                     if (!runtimes.contains(r)) {
@@ -152,13 +152,13 @@ public class JvmManagerDemo {
             try {
                 final VersionString version = JvmVersionUtils.fromJnlp(VersionString.fromString(requestedVersionField.getText()));
                 final URL serverEndpoint = new URL(requestedEndpointField.getText());
-                final LocalJavaRuntime runtime = javaRuntimeProvider.getJavaRuntime(version, Vendor.ANY_VENDOR, serverEndpoint)
+                final LocalJavaRuntime runtime = javaRuntimeProvider.getJavaRuntime(version, Vendor.ANY_VENDOR, serverEndpoint, false)
                         .orElseThrow(() -> new IllegalStateException("could not find any suitable JVM"));
 
                 SwingUtilities.invokeLater(() -> {
                     responseVersionLabel.setText(runtime.getVersion().toString());
                     responseVendorLabel.setText(runtime.getVendor().getName());
-                    responseOsLabel.setText(runtime.getOperationSystem().getName());
+                    responseOsLabel.setText(runtime.getOperationSystem().getDescription());
                     responsePathLabel.setText(runtime.getJavaHome().toString());
                     responseActiveLabel.setText(runtime.isActive() + "");
                     responseManagedLabel.setText(runtime.isManaged() + "");

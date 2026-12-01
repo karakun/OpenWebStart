@@ -1,6 +1,5 @@
 package com.openwebstart.launcher;
 
-import com.openwebstart.download.ApplicationDownloadIndicator;
 import com.openwebstart.install4j.Install4JUpdateHandler;
 import com.openwebstart.install4j.Install4JUtils;
 import com.openwebstart.jvm.ui.dialogs.DialogFactory;
@@ -11,6 +10,7 @@ import net.adoptopenjdk.icedteaweb.i18n.Translator;
 import net.adoptopenjdk.icedteaweb.logging.Logger;
 import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 import net.adoptopenjdk.icedteaweb.ui.swing.SwingUtils;
+import net.sourceforge.jnlp.config.ConfigurationConstants;
 import net.sourceforge.jnlp.config.DeploymentConfiguration;
 import net.sourceforge.jnlp.runtime.EnvironmentPrinter;
 import net.sourceforge.jnlp.runtime.JNLPRuntime;
@@ -18,9 +18,11 @@ import net.sourceforge.jnlp.util.logging.FileLog;
 
 import javax.naming.ConfigurationException;
 import javax.swing.UIManager;
+import java.io.File;
 import java.util.Arrays;
 
 import static com.openwebstart.concurrent.ThreadPoolHolder.getNonDaemonExecutorService;
+import static com.openwebstart.download.ApplicationDownloadIndicator.DOWNLOAD_INDICATOR;
 
 public class ControlPanelLauncher {
 
@@ -33,6 +35,10 @@ public class ControlPanelLauncher {
 
 
     public static void main(final String[] args) {
+        // to allow install4j update behind proxy with auth
+        // https://stackoverflow.com/questions/41806422/java-web-start-unable-to-tunnel-through-proxy-since-java-8-update-111
+        System.setProperty("jdk.http.auth.tunneling.disabledSchemes", "");
+
         EnvironmentPrinter.logEnvironment(args);
         if (Arrays.asList(args).contains(CommandLineOptions.VERBOSE.getOption())) {
             JNLPRuntime.setDebug(true);
@@ -44,6 +50,7 @@ public class ControlPanelLauncher {
         final DeploymentConfiguration config = new DeploymentConfiguration();
 
         try {
+            checkForLocalDeploymentPropertiesFile();
             config.load();
         } catch (final ConfigurationException e) {
             DialogFactory.showErrorDialog(Translator.getInstance().translate("error.loadConfig"), e);
@@ -76,10 +83,19 @@ public class ControlPanelLauncher {
             LOG.error("Can not set look&feel", e);
         }
 
-        JNLPRuntime.setDefaultDownloadIndicator(new ApplicationDownloadIndicator());
+        JNLPRuntime.setDefaultDownloadIndicator(DOWNLOAD_INDICATOR);
         SwingUtils.invokeLater(() -> {
             final ControlPanel editor = new ControlPanel(config);
             editor.setVisible(true);
         });
+    }
+
+    public static void checkForLocalDeploymentPropertiesFile() {
+        if (Install4JUtils.installationDirectory().isPresent()) {
+            File[] localDeploymentPropertiesFile = new File(Install4JUtils.installationDirectory().get()).listFiles(file -> file.getName().equalsIgnoreCase(ConfigurationConstants.DEPLOYMENT_PROPERTIES));
+            if (localDeploymentPropertiesFile != null && localDeploymentPropertiesFile.length > 0) {
+                System.setProperty(DeploymentConfiguration.LOCAL_DEPLOYMENT_PROPERTIES_FILE_PATH, localDeploymentPropertiesFile[0].getAbsolutePath());
+            }
+        }
     }
 }

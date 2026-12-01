@@ -1,5 +1,6 @@
 package com.openwebstart.jvm.ui;
 
+import com.openwebstart.func.Result;
 import com.openwebstart.func.ResultWithInput;
 import com.openwebstart.jvm.JavaRuntimeManager;
 import com.openwebstart.jvm.LocalRuntimeManager;
@@ -29,7 +30,9 @@ import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static com.openwebstart.concurrent.ThreadPoolHolder.getNonDaemonExecutorService;
 
@@ -40,16 +43,21 @@ public final class RuntimeManagerPanel extends JPanel {
 
     private final Translator translator;
     private final DeploymentConfiguration configuration;
+    private final LocalRuntimeManager localRuntimeManager;
 
     public RuntimeManagerPanel(final DeploymentConfiguration deploymentConfiguration) {
         translator = Translator.getInstance();
         configuration = deploymentConfiguration;
+        localRuntimeManager = LocalRuntimeManager.getInstance();
 
         RuntimeManagerConfig.setConfiguration(deploymentConfiguration);
         JavaRuntimeManager.reloadLocalRuntimes(configuration);
-        final RuntimeListActionSupplier supplier = new RuntimeListActionSupplier((oldValue, newValue) -> getNonDaemonExecutorService().execute(() -> LocalRuntimeManager.getInstance().replace(oldValue, newValue)));
+        final RuntimeListActionSupplier supplier = new RuntimeListActionSupplier((oldValue, newValue) -> getNonDaemonExecutorService().execute(() -> localRuntimeManager.replace(oldValue, newValue)));
         final RuntimeListComponent runtimeListComponent = new RuntimeListComponent(supplier);
         listModel = runtimeListComponent.getModel();
+
+        final JButton removeAllRuntimes = new JButton(translator.translate("jvmManager.action.removeAll.text"));
+        removeAllRuntimes.addActionListener(e -> onRemoveAll());
 
         final JButton refreshButton = new JButton(translator.translate("jvmManager.action.refresh.text"));
         refreshButton.addActionListener(e -> onRefresh());
@@ -70,6 +78,7 @@ public final class RuntimeManagerPanel extends JPanel {
         JPanel buttonPanel = new JPanel();
         buttonPanel.setLayout(LayoutFactory.createBoxLayout(buttonPanel, BoxLayout.LINE_AXIS));
         buttonPanel.add(Box.createHorizontalGlue());
+        buttonPanel.add(removeAllRuntimes);
         buttonPanel.add(refreshButton);
         buttonPanel.add(addLocalRuntimesButton);
         buttonPanel.add(findLocalRuntimesButton);
@@ -81,16 +90,25 @@ public final class RuntimeManagerPanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
 
         //TODO: Register on show and hide on close
-        LocalRuntimeManager.getInstance().
-                addRuntimeAddedListener(runtime -> SwingUtilities.invokeLater(() -> listModel.addElement(runtime)));
+        localRuntimeManager.addRuntimeAddedListener(runtime -> SwingUtilities.invokeLater(() -> listModel.addElement(runtime)));
+        localRuntimeManager.addRuntimeRemovedListener(runtime -> SwingUtilities.invokeLater(() -> listModel.removeElement(runtime)));
+        localRuntimeManager.addRuntimeUpdatedListener((oldValue, newValue) -> SwingUtilities.invokeLater(() -> listModel.replaceItem(oldValue, newValue)));
 
-        LocalRuntimeManager.getInstance().
-                addRuntimeRemovedListener(runtime -> SwingUtilities.invokeLater(() -> listModel.removeElement(runtime)));
+        listModel.replaceData(localRuntimeManager.getAll());
+    }
 
-        LocalRuntimeManager.getInstance().
-                addRuntimeUpdatedListener((oldValue, newValue) -> SwingUtilities.invokeLater(() -> listModel.replaceItem(oldValue, newValue)));
+    private void onRemoveAll() {
+        final List<LocalJavaRuntime> runtimes = Collections.list(listModel.elements());
 
-        listModel.replaceData(LocalRuntimeManager.getInstance().getAll());
+        getNonDaemonExecutorService().execute(() -> {
+            try {
+                localRuntimeManager.removeAll(runtimes);
+                SwingUtilities.invokeLater(() -> listModel.removeAllElements());
+            } catch (final Exception e) {
+                onRefresh();
+                DialogFactory.showErrorDialog(Translator.getInstance().translate("jvmManager.error.deleteFolder"), e);
+            }
+        });
     }
 
     private void onRefresh() {
@@ -125,16 +143,8 @@ public final class RuntimeManagerPanel extends JPanel {
 
     private void handleFoundRuntimes(final List<ResultWithInput<Path, LocalJavaRuntime>> results) {
         Assert.requireNonNull(results, "results");
-        final long added = results.stream()
-                .filter(result -> {
-                    if (result.isSuccessful()) {
-                        return handleSuccessfulFoundRuntime(result.getInput(), result.getResult());
-                    } else {
-                        LOG.error("Error while adding local JDK at '" + result.getInput() + "'", result.getException());
-                        Notifications.showError(Translator.getInstance().translate("jvmManager.error.jvmNotAdded"));
-                        return false;
-                    }
-                }).count();
+        final List<LocalJavaRuntime> successful = extractSuccessfulFoundRuntimes(results);
+        final long added = localRuntimeManager.addNewLocalJavaRuntime(successful, Notifications::showError);
         if (added > 0) {
             LOG.info("Added {} local JVMs to the JVM Manager", added);
             Notifications.showInfo(Translator.getInstance().translate("jvmManager.info.jvmsAdded", added));
@@ -144,13 +154,25 @@ public final class RuntimeManagerPanel extends JPanel {
         }
     }
 
-    private boolean handleSuccessfulFoundRuntime(final Path path, final LocalJavaRuntime runtime) {
-        if (runtime == null) {
-            LOG.error("Error while adding local JDK at '" + path + "'", new NullPointerException("runtime == null"));
-            Notifications.showError(Translator.getInstance().translate("jvmManager.error.jvmNotAdded"));
-            return false;
-        }
-        return LocalRuntimeManager.getInstance().addNewLocalJavaRuntime(runtime, Notifications::showError);
+    private List<LocalJavaRuntime> extractSuccessfulFoundRuntimes(List<ResultWithInput<Path, LocalJavaRuntime>> results) {
+        final List<LocalJavaRuntime> successful = results.stream()
+                .map(result -> {
+                    if (result.isSuccessful() && result.getResult() == null) {
+                        return Result.<Path, LocalJavaRuntime>fail(result.getInput(), new NullPointerException("runtime == null"));
+                    }
+                    return result;
+                })
+                .filter(result -> {
+                    if (result.isFailed()) {
+                        LOG.error("Error while adding local JDK at '" + result.getInput() + "'", result.getException());
+                        Notifications.showError(Translator.getInstance().translate("jvmManager.error.jvmNotAdded"));
+                        return false;
+                    }
+                    return true;
+                })
+                .map(Result::getResult)
+                .collect(Collectors.toList());
+        return successful;
     }
 
     private void onFindLocalRuntimes(final DeploymentConfiguration deploymentConfiguration) {

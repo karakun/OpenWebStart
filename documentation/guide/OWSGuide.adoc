@@ -27,7 +27,7 @@ If you feel that there's a lack of documentation in a certain area or if you fin
 
 OpenWebStart is an open source reimplementation of the Java Web Start technology, released under the GPL with Classpath Exception.
 It provides the most commonly used features of Java Web Start and the JNLP standard, so that your customers can continue using applications based on Java Web Start and JNLP without any change.
-OpenWebStart is based on Iced-Tea-Web and follows the JNLP-specification defined in JSR-56.
+OpenWebStart is based on Iced-Tea-Web and follows the JNLP specification defined in JSR-56.
 
 The focus of OpenWebStart is the execution of JNLP-based applications.
 Additionally, the tool contains various modules that simplify your Web Start workflows and let you configure OpenWebStart to suit your needs:
@@ -41,17 +41,17 @@ Control Panel:: Provides a graphical user interface to configure OpenWebStart.
 Updater:: Downloads and installs new versions of OpenWebStart.
 
 == Installation
-OpenWebStart can be installed on Windows, MacOS and Linux operating systems and there are two different ways to install OpenWebStart:
+OpenWebStart can be installed on Windows, macOS and Linux operating systems. There are two different ways to install OpenWebStart:
 
 * Using the *interactive installation* with auto-update functionality
-* Using the *unattended installation* for automated roll-outs (Windows only)
+* Using the *unattended installation* for automated roll-outs
 
 If you use Web Start for several small customers or on your own, we recommend using the interactive installer.
 Our native installer will set up everything on your Windows, Mac, or Linux system so that OpenWebStart is immediately ready to use.
 OpenWebStart checks for updates automatically, and the Updater component keeps the tool current without the need for any user interaction.
 
-If you or your customers are companies with IT departments of their own, we recommend an unattended installation to roll out OpenWebStart on multiple client machines.
-Instead of walking through the graphical installer of OWS on every machine your IT department can pre-define the responses for the installation options in a response varfile.
+If you or your customers are companies with IT departments of their own, we recommend an unattended installation to roll out OpenWebStart on multiple client machines with similar configuration.
+Instead of walking through the graphical installer of OWS on every machine, your IT department can pre-define the responses for the installation options in a response varfile.
 
 === Interactive Installation
 
@@ -59,11 +59,12 @@ Instead of walking through the graphical installer of OWS on every machine your 
 
 1. Open the ZIP-file.
 1. Run the installer.
-1. Choose a language and click *OK* to open the OpenWebStart Setup wizard.
+1. Accept the license
+1. Click *Next*  and choose whether to install for the current user or for all users.
 1. Click *Next* to start the OpenWebStart installation.
 1. Browse to the directory where to install OpenWebStart, and click *Next*. +
-Windows default: `C:\Program Files\OpenWebStart`
-1. Enable the checkbox to associate the .JNLP suffix with OpenWebStart, and click *Next*.
+   Windows default: `C:\Program Files\OpenWebStart`
+1. Select the checkbox to associate the .JNLP and .JNLPX suffixes with OpenWebStart, and click *Next*.
 1. Please wait for OpenWebStart to be installed on your computer.
 1. Click *Finish* on the completion screen to close the wizard.
 
@@ -71,24 +72,28 @@ Windows default: `C:\Program Files\OpenWebStart`
 
 1. Open the OpenWebStart disk image (DMG file) to mount it.
 1. Run the `Open Web Start Installer.app`.
-1. Choose a language and click *OK* to open the OpenWebStart Setup wizard.
+1. Accept the license
+1. Click *Next*  and choose whether to install for the current user or for all users.
 1. Click *Next* to start the OpenWebStart installation.
 1. Browse to the directory where to install OpenWebStart, and click *Next*. +
    Default: `/Applications/Open Web Start`
-1. Enable the checkbox to associate the .JNLP suffix with OpenWebStart, and click *Next*.
+1. The installer automatically adds to info.plist file of OpenWebStart javaws the associations for .JNLP and .JNLPX suffixes. +
+   In case .JNLP is associated with Oracle javaws, you may have to manually make the association ot OWS javaws: +
+   Open Finder, find a .jnlp file, choose it, press cmd+shift+i to open File Info, change "Open with" to OpenWebStart, press "Change all"
 1. Please wait for OpenWebStart to be installed on your computer.
 1. Click *Finish* on the completion screen to close the wizard.
+1. Please also check the https://openwebstart.com/docs/FAQ.html#_why_does_my_jnlp_application_not_launch_directly_since_macos_sequoia_15_0[https://openwebstart.com/docs/FAQ.html][FAQ]
 
 ==== Linux
 
 1. Go to the directory where the installer (DEB file) is stored and run the file from the terminal +
-   `sudo dpkg -i OpenWebStart_linux_1_1_8.deb`
+   `sudo dpkg -i OpenWebStart_linux_1_x_x.deb`
 1. Enter your root password.
-1. Choose a language and click OK to open the OpenWebStart Setup wizard.
+1. Accept the license
 1. Click Next to start the OpenWebStart installation.
 1. Browse to the directory where to install OpenWebStart, and click Next. +
    Default: `/opt/openwebstart`
-1. Enable the checkbox to associate the .JNLP suffix with OpenWebStart, and click Next.
+1. Enable the checkbox to associate the .JNLP and .JNLPX suffixes with OpenWebStart, and click Next.
 1. Please wait for OpenWebStart to be installed on your computer.
 1. Click Finish on the completion screen to close the wizard.
 
@@ -115,7 +120,7 @@ javaws.vmoptions:: JVM arguments used by the bundled JRE when starting OpenWebSt
 
 itw-settings.vmoptions:: JVM arguments used by the bundled JRE when starting OpenWebStart settings executable (itw-settings)
 
- .install4J directory:: Contains install4j installer files including *_response.varfile_* used for the unattended installation.
+ .install4J directory:: Contains Install4j installer files including *_response.varfile_* used for the unattended installation.
 
 openwebstart.jar:: OpenWebStart application jar
 
@@ -124,8 +129,7 @@ openwebstart.jar:: OpenWebStart application jar
 readme.txt:: Describes OpenWebStart release contents and useful links
 
 === Unattended Installation
-Unattended installation is only available for Windows installations.
-If you or your customers are companies with IT departments of their own, we recommend an unattended installation to roll out OpenWebStart on multiple client machines.
+An unattended installation allows for a silent installation and does not prompt you for any input. Use a silent installation when there are similar installations to be performed on more than one computer.
 In this scenario, the auto-update functionality is inactive; your IT department is free to plan and handle rollouts of new versions based on your internal workflows.
 
 When installing OpenWebStart, several properties can be predefined in a so-called `response.varfile` file.
@@ -142,9 +146,11 @@ ows.jvm.manager.server.default.locked=true
 Have a look at the <<Configuration Properties Overview>> to get an overview of all properties that can be specified in
 the `response.varfile`.
 
-To create a `response.varfile` file, run the installation of OpenWebStart at least once manually. By doing so a
-`response.varfile` file is created in OpenWebStart installation folder in your system. In the installation folder,
-you find a `.install4j` folder that contains the basic `response.varfile` file. The content of such a file looks like this:
+To create a `response.varfile` file, run the installation of OpenWebStart at least once manually.
+By doing so a `response.varfile` file is created in OpenWebStart installation folder in your system.
+In the installation folder, you find a `.install4j` folder that contains the basic `response.varfile` file.
+Store this file in a location where you can retrieve it later.
+The content of such a file looks like this:
 
 ----
 sys.adminRights$Boolean=false
@@ -154,7 +160,8 @@ sys.installationDir=/Applications/OpenWebStart
 sys.languageId=de
 ----
 
-You can easily edit this file and add additional properties based on the table in this article. Do not change the initial content of the file, and add new properties always to the end of the file.
+You can easily edit this file and add additional properties based on the table in this article.
+Do not remove the initial content of the file, change the values as necessary, and add new properties always to the end of the file.
 After editing, a `response.varfile` the file might look like this:
 
 ----
@@ -167,11 +174,58 @@ ows.jvm.manager.server.default=https://my.custom.server
 ows.jvm.manager.server.default.locked=true
 ----
 
+You can control whether you want to run the installer with admin rights and whether you
+want to install for the Current User or for All Users by specifying the following properties:
+
+Install For All Users:
+----
+userMode$Integer=1
+----
+
+Install For Current User:
+----
+userMode$Integer=0
+----
+
+Run the Installer without admin rights:
+----
+sys.adminRights$Boolean=false
+----
+
+Run the installer with admin rights:
+----
+sys.adminRights$Boolean=true
+----
+
 You can now use your enhanced file to install OpenWebStart on multiple machines.
 Simply copy the enhanced `response.varfile` next to the installer and execute the following command:
 
+Windows::
 ----
-<OpenWebStart_windows_Setup.exe> -q -varfile response.varfile
+<OpenWebStart_windows_1.x.x.exe> -q -varfile response.varfile
+----
+
+MacOS::
+----
+hdiutil attach OpenWebStart_macos_1_x_x.dmg
+/Volumes/OpenWebStart/OpenwebStart\ Installer.app/Contents/MacOS/JavaApplicationStub -q -varfile response.varfile
+hdiutil detach /Volumes/OpenWebStart
+----
+
+===== Installation Directory for Unattended Installer
+
+For the unattended installation, you may specify the installation directory in `response.varfile` as follows:
+
+If you specify an absolute path, e.g. `sys.installationDir=c:\test`, then OWS will be installed there.
+
+If you specify a relative path, e.g. `sys.installationDir=test`, then OWS will be installed in the specified directory relative to the directory where the unattended installer command is executed.
+
+If you remove the property `sys.installationDir`, then for `Current User (userMode$Integer=0)`, OWS will be installed in `<User Home>\AppData\Local\Programs` directory
+and for `All Users (userMode$Integer=1)` OWS will be installed in `C:\Program Files\OpenWebStart` directory.
+
+If you would like to install OWS relative to User's Home directory, you can override `sys.installationDir` in `response.varfile` by specifying `-dir` command line argument as follows:
+----
+OpenWebStart_windows-x64_x_x_x.exe -q -varfile response.varfile -dir %USERPROFILE%\<the dir where you want to install ows>
 ----
 
 === JNLP File Association
@@ -210,11 +264,11 @@ For Windows and macOS::
 
 For Linux:: Use your package manager and remove the package OpenWebStart
 
-=== Running OWS from portable USB stick
+=== Running OWS from a portable USB stick
 
 It is possible to run OWS from a portable USB stick without actually installing OWS on your machine.
 Although this is a quick way of running OWS, the downside of not using the installer is that you do not get the support of the underlying operating system in terms of file associations, registry entries and desktop integration.
-So if you can (and want to) do without the file associations, desktop icon and startup menu you can create a portable version by yourself.
+So if you can (and want to) do without the file associations, desktop icon, and the startup menu, you may create a portable version by yourself.
 
 All files required for execution are located in the installation directory (see <<Installation Artifacts>>.
 It is therefore sufficient to copy this directory onto a USB stick and then to run the main executable (Windows: _javaws.exe_) and settings executable (Windows: _itw-settins.exe_) by mounting the USB stick on the target computer.
@@ -229,7 +283,7 @@ XDG_CACHE_HOME (default value is %USER_HOME%\.cache)
 XDG_CONFIG_HOME (default: %USER_HOME%\.config)
 ----
 
-To run OWS from a USB stick it is recommended to create a small batch script that sets the two variables
+To run OWS from a USB stick, it is recommended to create a small batch script that sets the two variables
 and then executes the executables:
 
 [source]
@@ -237,7 +291,7 @@ and then executes the executables:
 javaws.exe [url-to-jnlp | path-to-jnlp] [options]
 ----
 
-It should also be mentioned that with a new release of OWS the two things that usually change are:
+It should also be mentioned that with a new release of OWS, the two things that usually change are:
 
 [source]
 ----
@@ -253,9 +307,9 @@ So you might want to update these files on the USB stick to keep your OWS instal
 You can install OWS for the _current user_ (without admin privileges) or for _all users_ (with admin privileges) of the computer.
 
 NOTE:  Having more than one installation of OWS on your machine,
-especially when one installation is for _current user_ (i.e. without admin privileges) and the other one is for _all users,
+especially when one installation is for the _current user_ (i.e. without admin privileges) and the other one is for _all users,
 may result in overwriting registry entries.
-This can lead to a situation where you do not know which actual OWS is invoked to run the _jnlp_ file started for example by double-clicking.
+This can lead to a situation where you do not know which actual OWS is invoked to run the _jnlp_ file started, for example, by double-clicking.
 
 Once OWS is installed on your machine it can be configured locally using the local `deployment.properties` file
 or it can take its configuration from a centralized, enterprise wide `deployment.properties` file that is specified in the `deployment.config` file.
@@ -265,13 +319,19 @@ This is described in detail in the section on <<Configuration>>.
 
 OpenWebStart can be configured to automatically check for new releases and perform automatic updates.
 
-To do so go to the "Updates" Panel in the OWS Settings.
+To do so, go to the "Updates" Panel in the OWS Settings.
 
 image::OWS_updates.png[title="OWS Update options" width="80%"]
 
-It is possible to define an update strategy on every `start`, `daily`, `weekly`, `monthly`, or `never`.
+It is possible to define an update strategy while opening the OWS Settings and while launching of a Jnlp application on
+every `start`, `daily`, `weekly`, `monthly`, or `never`.
 
 == Configuration
+
+OWS can be configured locally using the local `deployment.properties` file. By default, the `deployment.properties` is
+located in the `USER_HOME/.config/icedtea-web` directory. However, the user may also place the `deployment.properties` file
+in the OWS installation directory. In this case, the `deployment.properties` in the OWS installation directory will take
+precedence over the default `<USER_HOME>/.config/icedtea-web/deployment.properties`.
 
 The standard way to configure OpenWebStart is to use the OpenWebStart Settings application.
 The executable is located in the installation directory and is named `itw-settings`.
@@ -282,16 +342,16 @@ You can configure the JVM vendor and version that should be used to launch your 
 image::OWS_configuration.png[title="Configuring OWS Settings" width="80%"]
 
 === Configuration Lookup Lifecycle
-When loading the configuration during the start of OpenWebStart the following steps are executed:
+When loading the configuration during the start of OpenWebStart, the following steps are executed:
 
 1. Load the default values which are hardcoded in the source code.
 1. Search for a *System Configuration*.
 1. Load the System Configuration (if one has been specified).
 1. Load the *User Configuration*.
 
-Whenever a configuration is loaded the values which are already defined in a previous lifecycle step are updated.
-There is however the possibility to lock a property on a system-level lifecycle step.
-If a property is locked then subsequent configurations may not modify the value.
+Whenever a configuration is loaded, the values which are already defined in a previous lifecycle step are updated.
+There is, however, the possibility to lock a property on a system-level lifecycle step.
+If a property is locked, then later configurations may not modify the value.
 This allows enforcing certain values on a system level.
 Any changes a user makes in his local user configuration file will not have any effect on a locked property.
 
@@ -299,7 +359,7 @@ Any changes a user makes in his local user configuration file will not have any 
 The local user configuration properties are stored in a file called `deployment.properties`.
 
 * For Windows the file is located at `${USER_HOME}\.config\icedtea-web\deployment.properties`.
-* For MacOS and Linux the file is located at `${USER_HOME}/.config/icedtea-web/deployment.properties`.
+* For macOS and Linux the file is located at `${USER_HOME}/.config/icedtea-web/deployment.properties`.
 
 This file can be edited with a regular text editor.
 For some specific configurations manually editing this file might be necessary, but for most cases the OWS Settings application is sufficient.
@@ -314,13 +374,13 @@ This helps in managing a corporate infrastructure where many computers need to b
 ==== Creating a System Configuration
 
 The simplest way to create a system configuration is to start the `itw-settings`.
-After adjusting and saving as you prefer, the configuration the modified properties are written to the local `deployment.properties` file as described above.
+After adjusting and saving as you prefer, the configuration with the modified properties is written to the local `deployment.properties` file as described above.
 This customized user configuration can be used as a starting point for the system configuration.
 Simply copy the file and remove the properties which should not be pre-defined at system-level.
 
 OpenWebStart does not save an entry for a property in the `deployment.properties` file if it is set to the default value.
 Therefore, the generated user configuration may not contain all the values you wish to enforce on the system level.
-Where appropriate you have to add additional properties manually.
+Where appropriate, you have to add additional properties manually.
 
 NOTE: Please refer to <<Configuration Properties Overview>> for a comprehensive list of deployment properties.
 
@@ -330,14 +390,14 @@ The location of such an optional system-level `deployment.properties` file is de
 For OWS to find the `deployment.config` file it must be located in specific location:
 
 * For Windows in `<Windows Directory>\Sun\Java\Deployment\deployment.config`
-* For MacOS and Linux in `/etc/.java/deployment/deployment.config`
+* For macOS and Linux in `/etc/.java/deployment/deployment.config`
 
 The `deployment.config` file is a regular properties file.
 The following properties can be set to configure the location of the system configuration file:
 
 deployment.system.config:: The URL to the system configuration.
 The name of the system configuration can be freely chosen.
-Special characters need escaping.
+Special characters need an escape character:
 See the following examples:
 * `deployment.system.config=file\:/C\:/Windows/Sun/Java/global.properties`
 * `deployment.system.config=file\:/etc/.java/deployment/base.properties`
@@ -354,19 +414,20 @@ deployment.system.config=https\://192.168.1.1./javaws/system.properties
 deployment.system.config.mandatory=true
 ----
 
-NOTE: OpenWebStart tries to mimic the behavior of Oracle's web start.
-But it is not exactly the same.
-On some systems OpenWebStart is used besides Oracle's web start.
-In such a constellation it is possible that the system configuration need to be different for Oracle and Open web start.
-Therefore it is possible to change the `deployment.config` to `itw-deployment.config`.
-OpenWebStart will pickup the `itw-deployment.config` while Oracle will use the original file.
-The content of the file is the same as described above.
+==== OWS-specific System Configuration
+OpenWebStart tries to mimic the behavior of Oracle's web start (JWS), but it is not exactly the same.
+On some systems OpenWebStart is used beside Oracle's web start.
+In such a constellation it is possible that the system configuration needs to be different for Oracle JWS and OWS.
+Therefore, OWS allows the user to specify OWS specific  `deployment.config` called `itw-deployment.config`.
+The content of the file is the same as described above. OpenWebStart will pick up
+`itw-deployment.config` while Oracle will use the original `deployment.config` file.
+In the absence of `itw-deployment.config` OWS uses the original `deployment.config`.
 
 === Locking a Property
 
 One of the use cases is to enforce some configurations to all users in your corporate environment.
 This can be achieved by locking configuration on a system level.
-To lock a property you need to define a second entry with a `.locked` postfix.
+To lock a property, you need to define a second entry with a `.locked` postfix.
 
 Here is an example:
 
@@ -379,6 +440,28 @@ ows.jvm.manager.server.default.locked=true
 TIP: the value of `ows.jvm.manager.server.default.locked` is ignored.
 The presence of the key is sufficient for locking the property.
 
+=== System-wide trust store for trusted certificates
+
+OWS has a property `deployment.system.security.trusted.certs`
+to point to a _trust store_ where OWS will look for trusted certificates.
+
+Suppose your trusted certificates are stored in a trust store called  `trusted.certs`. You can copy this file to a central location.
+
+The property `deployment.system.security.trusted.certs` can be specified in a system level deployment properties
+file, e.g. `itw.properties` :
+----
+deployment.system.security.trusted.certs=<Central Directory>\\trusted.certs
+deployment.system.security.trusted.certs.locked
+----
+
+Specify the system level deployment properties file in the System-wide config file `C:\Windows\Sun\Java\Deployment\itw-deployment.config`:
+----
+deployment.system.config=file:///<Central Directory>/itw.properties
+deployment.system.config.mandatory=true
+----
+
+To verify certificates, OWS will now use the central trust store that is specified in the system level deployment properties file.
+
 === Customize Application Cache and User Config Location
 
 Centralized location for the _configuration_ and _cache_ can be specified using `XDG_CONFIG_HOME` and
@@ -386,7 +469,7 @@ Centralized location for the _configuration_ and _cache_ can be specified using 
 
 The centralized _configuration_ comprises:
 
-* deployment.properties : all users must use the same deployment.properties for OWS
+* deployment.properties: all users must use the same deployment.properties for OWS
 * user decisions  (.appletTrustSettings)
 * logs - logs for the app started by each user
 * security (certificate stores)
@@ -394,19 +477,32 @@ The centralized _configuration_ comprises:
 
 The centralized _cache_ comprises
 
-* jvm_cache : directory where common set of downloaded JVMs are stored (this can be separately configured using the `ows.jvm.manager.cache.dir` property)
-* cache and recently_used file : directory for caching the jnlp and resources of the applications started by users
-* temp dir : Directory created by OWS for temp files.
+* jvm_cache: directory where a common set of downloaded JVMs are stored (this can be separately configured using the `ows.jvm.manager.cache.dir` property)
+* cache and recently_used file: directory for caching the jnlp and resources of the applications started by users
+* temp dir: Directory created by OWS for temp files.
 
 === JVM Management
 
-OWS provides facility to choose set of JVMs that can be used to run the applications specified in JNLP files
+OWS provides facility to choose set of JVMs that can be used to run the applications specified in JNLP files.
 
 image::OWS_jvm_mgmt.png[title="JVM Management" width="80%"]
 
-One can choose or automatically add locally available JVMs or one can specify the server from where JVMs can be downloaded.
+The available JVMs are listed. One can activate/deactivate/remove the JVMs that OWS will consider for launching Jnlp Applications.
+One can choose or automatically add locally available JVMs. Moreover, one can specify in the `Settings` the server from where JVMs can be downloaded:
 
 image::OWS_jvm_config.png[title="Configuring JVM Management" width="80%"]
+
+==== JVM update strategy
+
+OWS can update the JVM being used to launch an application based on the chosen update strategy:
+
+NO_REMOTE (never check the JVM update server to download a new JVM)
+
+DO_NOTHING_ON_LOCAL_MATCH (do not check for updates the JVM update server on local match but do download if no local match found)
+
+ASK_FOR_UPDATE_ON_LOCAL_MATCH (check for update on local match but ask before installing new JVM) – this is the default option
+
+AUTOMATICALLY_DOWNLOAD (check and install the newest JVM)
 
 ==== Customize JVM Cache Location
 The `jvm_cache` location can be configured using the property `ows.jvm.manager.cache.dir` in the `deployment.properties` file:
@@ -423,10 +519,10 @@ NOTE: `ows.jvm.manager.cache.dir` specification in `deployment.properties` takes
 OpenWebStart can fetch JVMs and JVM updates from a download server that is specified in the JVM Manager Configuration of the OWS Settings application.
 The default points to `https://download-openwebstart.com/jvms.json`.
 
-==== Setup a Custom Download Server
-If you want to set up your own JVM download server you must provide a json file which lists all available JVMs.
+===== Set up a Custom Download Server
+If you want to set up your own JVM download server, you must provide a JSON file which lists all available JVMs.
 
-This json file must contain the following data:
+This JSON file must contain the following data:
 
 [source]
 ----
@@ -445,11 +541,11 @@ This json file must contain the following data:
 
 ----
 
-cacheTimeInMillis:: The time which needs to elapse before a client is allowed to contact the server again. Usually the server is accessed once per application startup.
+cacheTimeInMillis:: The time that needs to elapse before a client is allowed to contact the server again. Usually the server is accessed once per application startup.
 
-os:: Possible values are: MAC64, MAC32, LINUX64, LINUX32, WIN64, WIN32
+os:: Possible values are: MAC64, MAC32, MACARM64, LINUX64, LINUX32, WIN64, WIN32
 
-==== Allowing JVM Server in JNLP and defining a JVM Server Whitelist
+===== Allowing JVM Server in JNLP and defining a JVM Server Whitelist
 
 You can allow the specification of JVM server in the JNLP file by defining the property:
 `ows.jvm.manager.server.allowFromJnlp=true`.
@@ -471,14 +567,14 @@ ows.jvm.manager.server.allowFromJnlp.whitelist=myjvms.myserver.com, *.jvms.com
 
 It is possible to specify wildcards in the URLs specified in the whitelist. Please see the section on "Server Whitelist" for details.
 
-==== Searching for local JVM
+===== Searching for local JVM
 
 OpenWebStart can search for already installed JVMs on your local file system.
 This is done by checking in a few default locations.
 The list of default locations is by no means exhaustive.
-Thus it is possible that OpenWebStart will not find all JVMs on the local file system.
+Thus, it is possible that OpenWebStart will not find all JVMs on the local file system.
 
-There are a few settings which can be used to configure the search for local JVMs.
+There are a few settings that can be used to configure the search for local JVMs.
 See <<Configuration Properties Overview>> for a detailed description of the properties.
 
 [source]
@@ -488,21 +584,86 @@ ows.jvm.manager.excludeDefaultSearchLocation=true
 ows.jvm.manager.customSearchLocation=c\:/path/to/jvm,c:\\path\\to\\other\\jvm
 ----
 
-=== Whitelist for JVM Arguments
-
-OWS starts the JNLP application with the JVM that best matches JVM in the JNLP file.
-While starting the JVM, OWS passes the JVM arguments specified in the JNLP file:
+===== Choosing the JVM version
+OWS starts the JNLP application with the JVM that best matches the JVM specified in the JNLP file.
 
 [source]
 ----
 <java version="1.8+"  java-vm-args=" -Xmx512m -Xms128m -XX:SurvivorRatio=6 -XX:NewSize=96m -XX:MinHeapFreeRatio=20 -XX:MaxHeapFreeRatio=30"/>
 ----
 
+The version number specified can either end with a number, and asterisk or a plus sign.
+
+    1.8 would mean the version must be 1.8.
+    1.8* means anything at or higher than 1.8 but less than 9 (like 1.8.x).
+    1.8+ means anything 1.8 or higher (such as 11, 17, 21).
+
+===== Specify a preferred JVM vendor in the JNLP file
+
+As illustrated above in figure 4, you can specify a particular vendor that should be taken into consideration for selecting the JVM that launches your JNLP application.
+
+In addition to that, it is possible to specify a JVM vendor in the JNLP file itself:
+
+[source]
+----
+<java version="1.8*" vendor="AdoptOpenJDK" ... />
+----
+
+You can use one of the following vendor names/alias as value for the vendor attribute:
+----
+"*"
+"AdoptOpenJDK", "Adopt"
+"Amazon.com Inc.", "Amazon Inc.", "Amazon"
+"Azul Systems, Inc.", "Azul"
+"BellSoft"
+"Eclipse Adoptium", "Adoptium"
+"Oracle Corporation", "Oracle"
+----
+
+The asterix ("*") is the same as if you skip the vendor attribute. It means "any vendor" will be fine. This is the default.
+
+If there is no specific vendor specified in the OWS Settings UI (i.e., "Any Vendor" selected), the vendor attribute specified in the JNLP file will be considered by default.
+If no vendor hint is set in OWS Settings and the JNLP does not contain any vendor information, the first JVM is taken that is found in the `jvms.json` of the download server.
+
+If there is no specific vendor specified in the OWS Settings UI (i.e., "Any Vendor" selected) and if a specific vendor
+is specified in the JNLP (i.e., vendor="SomeVendor") and if that vendor's JVM is not available on the JVM download server,
+then OWS will throw "No suitable JVM was found" error.
+
+
+Note that if there is already a specific vendor selected in the OWS Settings, the vendor information from the JNLP file will only overrule this setting when the configuration property `ows.jvm.manager.vendor.allowFromJnlp` is set to `true`.
+This policy prevents that the JNLP file vendor details get precedence over OWS Settings.
+
+===== Specify 32-bit JVM in the JNLP file
+
+There is the possibility to advise OpenWebStart to use the 32-bit JVM on a 64-bit machine by specifying the `require-32bit` attribute in the JNLP file as follows:
+
+[source]
+----
+<java version="1.8*" require-32bit="true" ... />
+----
+
+===== Whitelist for JVM Arguments
+
+While starting the JVM, OWS passes the JVM arguments specified in the JNLP file:
+
+[source]
+----
+<java version="1.8+"  *java-vm-args=" -Xmx512m -Xms128m -XX:SurvivorRatio=6 -XX:NewSize=96m -XX:MinHeapFreeRatio=20 -XX:MaxHeapFreeRatio=30"*/>
+----
+
+Moreover, using the environment variable `JAVAWS_VM_ARGS`, you can specify JVM arguments that will be applied to all JNLP files in addition to those specified in a JNLP file:
+
+[source]
+----
+set JAVAWS_VM_ARGS=-Xss2048k -Xmx4096m
+----
+
 OWS maintains a hardcoded list of secure JVM arguments as specified at:
 
 * https://docs.oracle.com/javase/8/docs/technotes/guides/javaws/developersguide/syntax.html#secure-property
+* https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html
 * https://docs.oracle.com/javase/9/tools/java.htm#JSWOR624
-* https://news.kynosarges.org/2019/03/24/swing-high-dpi-properties/
+* Java Swing high dpi properties jvm arguments
 
 OWS allows only those JVM args that are in the above lists.
 However, sometimes with new versions of JREs new JVM arguments are introduced.
@@ -514,7 +675,7 @@ In such cases it is possible for the user to specify additional JVM arguments in
 deployment.jvm.arguments.whitelist=-Dnew_jvm_arg1, -Dnew_jvm_arg2
 ----
 
-Subsequently the JNLP file can include the above JVM args:
+Subsequently, the JNLP file and the environment variable `JAVAWS_VM_ARGS` can include the whitelisted JVM args:
 
 [source]
 ----
@@ -522,6 +683,57 @@ Subsequently the JNLP file can include the above JVM args:
 ----
 
 Note: The whitelist should only contain the name of the JVM argument and not the value as can be seen in the example above.
+
+===== JNLP file-specific JVM Arguments
+
+Sometimes there is a need to add to or override the java vm arguments specified in an unmodifable legacy JNLP file. OWS enables you to specify jnlp specific java vm args
+in the _deployment.properties_ file.
+
+Suppose you have the following JNLP files for which you want to add to or overide java vm args and properties:
+
+[source]
+----
+jvm_args_1.jnlp:
+ 	<j2se version="1.8*"  java-vm-args=" -Xmx512m -Xms256m -Djnlp.ccc=jnlp"/>
+        <jar href="generated-jars/jvm_args.jar"/>
+        <property name="http.agent" value="jnlp"/>
+        <property name="javaws.xyz" value="jnlp"/>
+        <property name="sun.java2d.dpiaware" value="true"/>
+        <property name="my.prop" value="jnlp"/>
+        <property name="jnlp.prop" value="jnlp"/>
+    </resources>
+
+jvm_args_2.jnlp :
+	<resources>
+		<java version="1.8+"	java-vm-args="-Xmx512M -Xms256M  -Djnlp.ccc=jnlp -Dmy.prop=jnlp --add-modules=java.sql"/>
+		<jar href="generated-jars/jvm_args.jar"/>
+		<property name="sun.awt.disableMixing" value="true"/>
+		<property name="http.agent" value="Blah"/>
+		<property name="javaws.xyz" value="jnlp"/>
+		<property name="sun.java2d.dpiaware" value="true"/>
+		<property name="jnlp.prop" value="jnlp"/>
+	</resources>
+----
+
+In the _deployment.properties_ file specify the vm args that will be merged with the vm args specified in the jnlp file:
+
+----
+ows.jvmargs.for.jvm_args_1.jnlp=-Xmx2048m -Xms512m -Dabc\=dep -Ddepprop=dep -Dmy.prop\=depprop -Djavaws.xyz\=dep -Djnlp.ccc\=dep -Dsun.java2d.dpiaware\=false -Dhttp.agent\=BBBB
+
+ows.jvmargs.for.jvm_args_2.jnlp=-Xmx1024m -Ddepprop=dep -Xms512m -Dsun.java2d.dpiawared\=false -Dmy.prop\=depprop -Djavaws.xyz\=dep -Djnlp.ccc\=dep -Dsun.java2d.dpiaware\=false -Dhttp.agent\="BBBB"
+--add-opens\=java.desktop/sun.print\=ALL-UNNAMED --add-exports\=java.desktop/sun.print\=ALL-UNNAMED --add-modules\=java.sql
+----
+
+Now, when you run the above jnlp files with OWS, you will find that the vm args specified in the _deployment.properties_ for those jnlp files
+will be appended to the "java-vm-args" and "property" resources specified in that jnlp.
+
+For example, for the given jnlp file _jvm_args_1.jnlp_, the resulting vm args passed to the JVM that runs the application will be:
+
+----
+-Xmx512m, -Xms256m, -Djnlp.ccc=jnlp, -Djavaws.xyz=jnlp, -Dsun.java2d.dpiaware=true, -Djnlp.prop=jnlp, -Dhttp.agent=jnlp, -Xmx2048m, -Xms512m, -Dabc=dep, -Ddepprop=dep, -Dmy.prop=depprop, -Djavaws.xyz=dep, -Djnlp.ccc=dep, -Dsun.java2d.dpiaware=false, -Dhttp.agent=BBBB
+----
+
+The final vm args will be a union of vm args from Jnlp and deployment.properties. Since the vm args from _deployment.properties_ come later, the common properties like _-Xmx, -Xms, http.agent, my.prop_ will have the values from _ows.jvmargs.for.jvm_args_1.jnlp_ at runtime.
 
 === Cache Management
 
@@ -531,13 +743,12 @@ By default, application resources are stored in _<User Home>/.cache/icedtea-web/
 However, OWS will re-download resources for the application if it finds that a resource has been updated on the server.
 
 To find out whether a resource has been modified since the last download, OWS sends an _HTTP HEAD_ request to the server and expects to receive the last modified timestamp of the resource on the server.
-In order to facilitate caching of resources by OWS it is necessary, that the server from where the resources are downloaded is configured to respond to _HTTP HEAD_ request.
+To facilitate caching of resources by OWS it is necessary, that the server from where the resources are downloaded is configured to respond to _HTTP HEAD_ request.
 In case the server is not configured to respond to _HTTP HEAD_ request, OWS will not be able to determine the last modified timestamp of the resource and will go ahead and download the resource.
 
 The OWS cache can be configured and managed:
 
 image::OWS_cache_mgmt.png[title="Configuring Cache Management" width="80%"]
-
 
 === Application Management
 
@@ -552,28 +763,40 @@ ows.experimental.applicationManager.active=true
 image::OWS_app_mgmt.png[title="Application Management" width="80%"]
 
 The Application manager shows the list of downloaded applications.
-It allows to:
+It allows:
 
-* start the application
-* create a shortcut
-* delete the application from cache
+* to start the application
+* to create a shortcut
+* to delete the application from cache
 
 === Proxy Settings
 
-It is possible to configure proxy to be used by OWS when it downloads jnlp files and resources.
-OWS will use these settings to setup a proxy with the java.net package.
-As a consequence the proxy will also be effective for any connection the application is creating.
+It is possible to configure a proxy to be used by OWS when it downloads jnlp files and resources.
+OWS will use these settings to set up a proxy with the java.net package.
+As a consequence, the proxy will also be effective for any connection the application is creating.
 
 image::OWS_proxy_mgmt.png[title="Proxy Settings" width="80%"]
 
-The _System Proxy_ option is trying to imitate the behavior of your operation system and the proxy settings which are defined there.
-E.g. for Windows the settings are read from the registry and then converted into a java.net proxy.
-MacOS and Linux are working in a similar way.
+The _System Proxy_ option is trying to imitate the behavior of your operating system (OS) and the proxy settings which are defined there.
+E.g., for Windows the settings are read from the registry and then converted into a java.net proxy.
+macOS and Linux are working similarly.
 
 NOTE::
 It is not possible to delegate the responsibility directly to the OS.
-Therefore the behavior of OWS may diverge from the behavior of your OS if _System Proxy_ is selected.
+Therefore, the behavior of OWS may diverge from the behavior of your OS if _System Proxy_ is selected.
 One known limitation is on Windows, where there is currently no support for wildcards in the list of excepted servers.
+
+====  Proxy Auto-Configuration (PAC)
+
+You can specify a PAC proxy. A PAC file is a small JavaScript file that defines rules for choosing the appropriate
+proxy server for a given URL or request.
+
+OWS uses Mozilla Rhino, an open‑source JavaScript engine, to run the PAC JavaScript.
+Sometimes, while processing a complex PAC script, the Rhino Engine may run out of its internal stack memory.
+This can be avoided by specifying a JVM argument `-Xss`, e.g. `-Xss2048k`, for the JVM used in Stages 1 and 2 of OWS.
+For the Stage 1 JVM, specify the JVM argument in the javaws.vmoptions file in the OWS Install directory
+For the Stage 2 JVM, specify the JVM argument in either the JNLP file, or the `JAVAWS_VM_ARGS` environment variable, or
+in the `deployment.properties` file using property for JNLP specific JVM arguments `ows.jvmargs.for`.
 
 === Security Settings
 
@@ -619,13 +842,30 @@ The certificate view is also accessible from the Java console.
 If launched from the Java console the certificate view will show the certificates of the actually running JVM in the System tab.
 This can be used to check the certificates of the JVM which is executing the application.
 
-If you want to import custom certificates you should do this in the _User_ tab.
+If you want to import custom certificates, you should do this in the _User_ tab.
 This will ensure that the certificate is available in *any* JVM which is launched by OWS.
+
+OpenWebStart supports importing of PKCS12 certificates.
+Open the settings and go the tab `Certificates` then select the appropriate user store and hit "import..."
+Most likely you will want to import a certificate to the `Trusted Certificates` or the `Trusted Root CA Certificates`.
+
+image::OWS_import_certificate.png[title="Import Certificate" width="80%"]
+
+Another possibility is to select the option `Always trust content from this publisher`
+
+image::OWS_trust_publisher.png[title="Always trust this publisher" width="50%"]
+
+NOTE::
+OpenWebStart does not maintain a curated collection of certificates by itself.
+Rather it relies on the JVM which brings a default set of certificates.
+In this context it is helpful to distinguish between the bundled JVM, used to run OpenWebStart itself, and the custom-selected JVM used to launch the JNLP applications.
+While the bundled JVM cannot be customized or replaced by an OpenWebStart user, the JVM used to run the JNLP application is determined by the definition in the JNLP file and by the configuration of the OpenWebStart JVM Manager.
+The certificates available during the execution of the JNLP application are those who come with the custom-selected JVM.
 
 === Server Whitelist
 
 The "Server Whitelist" panel in OWS settings displays the server whitelist.
-To define a server whitelist you have to edit the `deployment.properties` file in your config directory with a text editor by adding a new line similar to the following:
+To define a server whitelist, you have to edit the `deployment.properties` file in your config directory with a text editor by adding a new line similar to the following:
 
 [source]
 ----
@@ -634,10 +874,10 @@ deployment.security.whitelist=10.10.10.10, google.com, some.server.net
 
 The different servers are listed as a comma separated string.
 Localhost is implicitly always in the whitelist.
-If you delete the line again then no whitelisting is applied and all servers are reachable.
+If you delete the line again, then no whitelisting is applied and all servers are reachable.
 
 Note that whitelisting only applies while downloading resources (jars and jnlps) and not while an application is running.
-Thus an application can open a connection to a server which is not in the whitelist.
+Thus, an application can open a connection to a server which is not in the whitelist.
 
 It is also possible to specify the content of the whitelist in the response file of an unattended OWS installation.
 
@@ -650,13 +890,13 @@ The following table illustrates the rules for whitelist URLs in regard to wildca
 |domain.com|https://domain.com:443|since HTTPS and 443 are defaults
 |100.101.102.103|https://100.101.102.103:443|since HTTPS and 443 are defaults
 |http://subdomain.domain.com|http://subdomain.domain.com:80|since HTTP is used default port is 80
-|https://subdomain.domain.com|https://subdomain.domain.com:443|since HTTPS is used default port is 443
+|https://subdomain.domain.com|https://subdomain.domain.com:443|since HTTPS is used, the default port is 443
 |https://subdomain.domain.com:*|https://subdomain.domain.com:*|any port is whitelisted
 |https://*.domain.com:443|https://*.domain.com:443|any domain which ends in "domain.com" is whitelisted
-|\*.domain.com:*|https://\*.domain.com:*|any domain which ends in ".domain.com" and any port is whitelisted
+|\*.domain.com:*|https://\*.domain.com:*|any domain that ends in ".domain.com" and any port is whitelisted
 |https://*:443|https://*:443 |any host but with protocol https and port 443 is whitelisted (any part other than the first part of host cannot be a wildcard)
 |https://jvms.*:443|Error: invalid host|* is only allowed at position 0 of the host name
-|https://*jvms.domain.com:443|Error: invalid host|for host part use either * or text but not combination
+|https://*jvms.domain.com:443|Error: invalid host|for the host part use either * or text but not combination
 |https://jvms.*.domain.com:443|Error: invalid host|* is only allowed at position 0 of the host name
 |https://subdomain.domain.com:1*|Error: Invalid port|only a number in the range 1-65535 or * is valid for the port
 |https://*.123.134.145|Error: Invalid IP Address|IP address cannot have a wildcard
@@ -676,7 +916,7 @@ image::OWS_logging.png[width="80%"]
 OpenWebStart provides the possibility to show a log console window where all log messages of OpenWebStart itself and the launched JNLP application are displayed.
 
 Various filter options can be selected to reduce the log output.
-To show the log console choose "Show" in "Log Console" selection.
+To show the log console, choose "Show" in "Log Console" selection.
 
 ==== Logging to Files
 Logging to files can be activated for file-based log analysis or to send the logs files to the OpenWebStart support.
@@ -698,16 +938,16 @@ It provides details on version and update status, embedded JVM version, JVM argu
 It ends with all the details about the command that OpenWebStart is about to execute to launch the JNLP application in stage 2.
 
 Note:
-For MacOS there are actually two log files for stage 1.
+For macOS there are actually two log files for stage 1.
 This is due to a technical limitation of the launcher OWS is using.
-The main log file can easely be determined by its size as it contains more log lines.
+The main log file can easily be determined by its size as it contains more log lines.
 
 The stage 2 file logs the events that happen when OpenWebStart launches the JNLP application.
 *This is probably the most relevant log file for OpenWebStart users.*
 It provides details on how the launch and execution of the JNLP application is going, such as the resources downloaded for the application.
 *If your application cannot start properly, this log file is the best place to look for any error messages or stack traces.*
 
-Note that log files of the OpenWebStart Settings application also goes to this log directory. They are named
+Note that the log file of the OpenWebStart Settings application also goes to this log directory. They are named
 
 ----
 <timestamp>-ows-settings.log
@@ -719,7 +959,130 @@ You will rarely need those.
 
 OWS allows remote debugging of the application started by OWS. You can configure the settings as follows:
 
-image::OWS_debug.png[title="Remote Debugging" width="80%"]
+image::OWS_debug.png[title="Remote Debugging" width="70%"]
+
+=== Desktop Integration
+
+OWS specifying when and how desktop and start menu shortcuts are created.
+
+image::OWS_shortcut.png[title="Desktop Integration" width="70%"]
+
+The options for when a shortcut is created are:
+
+* _Never create_: Never create a shortcut
+* _Always allow_: Always create a shortcut
+* _Ask user_: Shows a dialog to ask user
+* _Ask if hinted_: Ask user if hinted in the jnlp file
+* _Always if hinted_: Always create when hinted in the jnlp file
+
+You may also specify `deployment.javaws.shortcut` property in the `deployment.properties` file with values
+`NEVER`, `ALWAYS`. `ASK_USER`, `ASK_IF_HINTED` (default) and `ALWAYS_IF_HINTED`.
+
+The names of the shortcuts depend on the title or the name of the jnlp file.
+This may lead to overwriting of the shortcut of one application by the shortcut of another application with the same title or jnlp file name.
+OWS provides the following strategies for how shortcuts are created:
+
+* _Overwrite_: Always overwrite existing shortcuts in case of name clash
+* _Preserve_: Keep the existing shortcuts in case of name clash
+* _Unique Name_: Create unique names for shortcuts by appending a hash suffix to prevent name clash.
+
+You may also specify `ows.shortcut.update.strategy` property in the `deployment.properties` file with values `OVERWRITE` (default),
+`PRESERVE` or `UNIQUE_NAME`.
+
+TIP: On macOS, application shortcuts are also added to the Launchpad when shortcut creation is turned on as described above.
+If you want to remove some or all of these shortcuts from the Launchpad, you have to delete the corresponding files in the `<User Home>/Applications` directory.
+
+=== OWS Command Line Arguments
+
+OWS can be started from the command line as follows:
+
+Windows ::
+[source]
+----
+ javaws <path or url of jnlp file>
+----
+
+Mac ::
+[source]
+----
+ open -a "OpenWebStart javaws" <path or url of jnlp file>
+----
+
+Some of the command line arguments are described below:
+
+==== -Xoffline : Start a Jnlp application in Offline mode
+
+The Offline mode means that OWS will not access a server to fetch resources specified in the Jnlp file.
+
+You can start a previously cached Jnlp application in Offline mode using the following command:
+
+Windows ::
+[source]
+----
+javaws -Xoffline myApp.jnlp
+----
+
+Mac ::
+[source]
+----
+ open -a "OpenWebStart javaws" myApp.jnlp --args -Xoffline
+----
+
+In the above example myapp.jnlp is a previously downloaded and cached Jnlp file. OWS expects that
+the jar files for the app are available in the cache. For example:
+
+[source]
+----
+<User Home>/.cache/icedtea-web/cache/0/0/myApp.jar
+----
+
+Note that you will get `java.net.ConnectException` if you run _javaws_ *without* the _-Xoffline_ parameter when NOT
+connected to the server as OWS will try to fetch the resources from the server and fail.
+
+==== -arg : Passing arguments to the application
+
+Windows ::
+[source]
+----
+javaws -arg arg1=value1 arg2=value2 -jnlp <path to jnlp file>
+----
+
+Mac ::
+
+Since the JNLP file or URL comes at the end of that invocation on Mac this requires some argument wrangling. You can passing arguments to the application using the following shell script:
+
+[source]
+----
+#!/bin/bash
+# A wrapper for OpenWebStart that behaves like 'javaws' on MacOS.
+
+if [ "$#" -lt 1 ]; then
+    echo "Must provide at least a JNLP file or URL"
+    exit 1
+fi
+
+# The JNLP file or URL which much be at the end of the argument list.
+jnlp=${!#}
+
+# The rest of the arguments, if there are any.
+argarray=("${@:1:$#-1}")
+
+open -a "OpenWebStart javaws" "$jnlp" --args "${argarray[@]}"
+----
+
+The specified arguments will be passed to the application's __ main__ method.
+
+==== -allowredirect : Enable OWS to follow HTTP redirects.
+[source]
+----
+javaws -allowredirect http://jogamp.org/deployment/archive/rc/v2.3.2/jogl-demos/Gears.jnlp
+----
+
+==== -Xclearcache : Clear the Jnlp applications from the cache.
+[source]
+----
+javaws -Xclearcache
+----
 
 === Configuration Properties Overview
 
@@ -734,7 +1097,12 @@ NOTE: The properties marked in the column LK are lockable. The properties marked
 |ows.jvm.manager.cache.dir
 |X
 |X
-|Allows to specify the directory where the JVM cache is located. The follow example shows two examples for Windows: ows.jvm.manager.cache.dir=c:\\temp\\JVMCacheDir or ows.jvm.manager.cache.dir=c\:/temp/JVMCacheDir
+|Allows specifying the directory where the JVM cache is located. The follow example shows two examples for Windows: ows.jvm.manager.cache.dir=c:\\temp\\JVMCacheDir or ows.jvm.manager.cache.dir=c\:/temp/JVMCacheDir
+
+|ows.jvm.manager.cache.cleanup
+|X
+|X
+|Allows disabling the cleanup of the local JVMs. Default is _true_. The benefit of disabling this is to avoid race conditions if two instances of OWS are launched at exactly the same time.
 
 |ows.jvm.manager.server.default
 |X
@@ -759,17 +1127,20 @@ NOTE: The properties marked in the column LK are lockable. The properties marked
 |ows.jvm.manager.vendor.allowFromJnlp
 |X
 |X
-|Defines if a vendor attribute in a java/j2se tag of the JNLP file should be respected. Default is false i.e. the vendor from the settings is taken.
+|Defines if a vendor attribute in a java/j2se tag of the JNLP file should be respected. If a specific JVM vendor is defined, this is false i.e. the vendor from the settings has precedence by default. If "Any Vendor" is selected in OWS Settings, this property is _true_ to take the vendor hint of the JNLP file into consideration.
 
 |ows.jvm.manager.updateStrategy
 |X
 |X
 |When starting a JNLP application, OpenWebStart can check if an updated JVM is available to run the application.
-This property defines how OpenWebstart behaves in the JVM check. Possible values are
+This property defines how OpenWebstart behaves in the JVM check. Possible values are:
 
-NO_REMOTE (never check the update server),
-DO_NOTHING_ON_LOCAL_MATCH (do not check for updates on local match but do download if no local match found),
-ASK_FOR_UPDATE_ON_LOCAL_MATCH (check for update on local match but ask before installing new JVM) and
+NO_REMOTE (never check the update server)
+
+DO_NOTHING_ON_LOCAL_MATCH (do not check for updates on local match but do download if no local match found)
+
+ASK_FOR_UPDATE_ON_LOCAL_MATCH (check for update on local match but ask before installing new JVM) - the default value
+
 AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 
 |ows.jvm.manager.versionRange
@@ -780,12 +1151,12 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |ows.jvm.manager.searchLocalAtStartup
 |X
 |X
-|If set to true OpenWebStart will search for new local JVMs at every start. Default is false.
+|If set to _true_, OpenWebStart will search for new local JVMs at every start. Default is _false_.
 
 |ows.jvm.manager.excludeDefaultSearchLocation
 |X
 |X
-|If set to true OpenWebStart will exclude the default locations when searching for JVMs. Default is false.
+|If set to _true_ OpenWebStart will exclude the default locations when searching for JVMs. Default is _false_.
 
 |ows.jvm.manager.customSearchLocation
 |X
@@ -815,7 +1186,7 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |deployment.proxy.bypass.local
 |X
 |X
-|All local hosts should be bypassed. Default is false.
+|All local hosts should be bypassed. Default is _false_.
 
 |deployment.proxy.bypass.list
 |X
@@ -825,7 +1196,7 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |deployment.proxy.type
 |X
 |X
-|The proxy type that should be used. Possible values are 0 (no proxy), 1 (manual proxy, default), 2 (PAC based proxy), 3 (Firefox), 4 (system proxy)
+|The proxy type that should be used. Possible values are 0 (no proxy), 1 (manual proxy), 2 (PAC based proxy), 3 (Firefox), 4 (system proxy). Default is 4-System
 
 |deployment.proxy.auto.config.url
 |X
@@ -835,7 +1206,7 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |deployment.proxy.same
 |X
 |X
-|If true use the same web server and port for https and ftp as is configured for http. (This is only valid if deployment.proxy.type = 1 (manual proxy). Default is false.
+|If _true_, use the same web server and port for https and ftp as is configured for http. (This is only valid if deployment.proxy.type = 1 (manual proxy). Default is _false_.
 
 |deployment.cache.max.size
 |X
@@ -845,12 +1216,17 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |deployment.https.noenforce
 |X
 |X
-|If set to true http urls are not converted to https. Default is false.
+|If set to _true_, http urls are not converted to https. Default is _false_.
 
 |deployment.assumeFileSystemInCodebase
 |X
 |X
 |Defines if files from the local filesystem are always handled as if they would be part of the codebase.
+
+|deployment.manifest.attributes.check
+|X
+|X
+|Defines which checks should be performed for all jars. See <<Suppressing security checks on manifest>> for details
 
 |deployment.security.whitelist
 |-
@@ -865,12 +1241,17 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |deployment.log
 |-
 |X
-|If set to true debug logging is enabled. Default is false
+|If set to _true_, debug logging is enabled. Default is _false_.
 
 |deployment.log.file
 |-
 |X
-|If set to true log is outputted to file. Default is false
+|If set to _true_, log is sent to a file. Default is _false_.
+
+|deployment.log.jnlpFileContent
+|-
+|X
+|If set to _true_, log the contents of Jnlp file. Default is _false_.
 
 |ows.update.activated
 |X
@@ -890,6 +1271,51 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |ows.update.strategy.launch
 |X
 |X
-|Defines how often OpenWebStart should search for updates when starting an application. Allowed values are ON_EVERY_START, DAILY, WEEKLY, MONTHLY, and NEVER.
+|Defines how often OpenWebStart should search for updates when launching an application. Allowed values are ON_EVERY_START, DAILY, WEEKLY, MONTHLY, and NEVER.
+
+|deployment.connection.connectTimeout
+|
+|X
+|HTTP request connect timeout in milliseconds. Default is 10000 ms (10 s). 0 means infinite wait.
+
+|deployment.connection.readTimeout
+|
+|X
+|HTTP request read timeout in milliseconds. Default is 10000 ms (10 s). 0 means infinite wait.
+
+|deployment.javaws.shortcut , ows.shortcut.update.strategy
+|
+|X
+|Please see <<Desktop Integration>>
+
+|deployment.console.startup.mode
+|
+|X
+|SHOW, HIDE or DISABLE console. Default is DISABLE.
+
+|deployment.user.cachedir , deployment.user.logdir
+|
+|X
+|User defined directory for OWS cache and OWS logs. The path for directory can have a placeholder \#USER_HOME_DIR#
+which will be replaced by the path to the user's home directory on the system. For example,
+_deployment.user.logdir=\#USER_HOME_DIR#\\.config\\ows\\log_
+
+|deployment.security.itw.disablerestrictedfiles
+|
+|X
+|Create regular files instead of restricted files if _true_. Default is _false_.
+
+|deployment.log.console.clientapp
+|
+|X
+|Log client application's output to console if _true_. Default is _false_.
+If _true_, it may lead to memory leak in the console if the application outputs large volume of text.
+
+|deployment.nosecurity
+|
+|X
+|Disable security in OWS. Default is _false_, i.e., security IS enabled by default.
+If _true_, then _java.lang.SecurityManger_ and _java.security.Policy_ are NOT set by OWS.
+
 
 |===
