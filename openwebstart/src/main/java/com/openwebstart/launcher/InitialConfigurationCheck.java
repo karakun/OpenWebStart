@@ -53,6 +53,7 @@ import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_HTTP_
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_HTTP_PORT;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_SAME;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_PROXY_TYPE;
+import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_SECURITY_CHECK_KEYSTORE_INTEGRITY_WITH_PASSWORD;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_SECURITY_DISABLE_RESTRICTED_FILES;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_NOSECURITY;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_SECURITY_SERVER_WHITELIST;
@@ -113,6 +114,7 @@ class InitialConfigurationCheck {
             KEY_CONSOLE_STARTUP_MODE,
             KEY_ENABLE_APPLICATION_LOGGING_TOCONSOLE,
             KEY_NOSECURITY,
+            KEY_SECURITY_CHECK_KEYSTORE_INTEGRITY_WITH_PASSWORD,
 
             UpdatePanelConfigConstants.CHECK_FOR_UPDATED_PARAM_NAME,
             UpdatePanelConfigConstants.CHECK_FOR_UPDATED_NOW_PARAM_NAME,
