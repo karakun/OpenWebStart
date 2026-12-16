@@ -1317,5 +1317,24 @@ If _true_, it may lead to memory leak in the console if the application outputs 
 |Disable security in OWS. Default is _false_, i.e., security IS enabled by default.
 If _true_, then _java.lang.SecurityManger_ and _java.security.Policy_ are NOT set by OWS.
 
+|deployment.security.itw.checkKeystoreIntegrityWithPassword
+|X
+|X
+|Load the keystores with their password and thereby check their integrity if _true_. Default is _true_.
+If _false_, the keystores are loaded without password, so the user is not asked for a keystore password when a keystore is only read.
+The password is then only requested (and verified) when a keystore is modified and stored.
+Note that encrypted entries (e.g. certificates in a PKCS12 keystore) cannot be read without password.
+
+|deployment.nosandbox
+|X
+|X
+|Only relevant if the application is run with Java 24 or later; ignored for older Java versions. Default is _false_.
+Since Java 24 there is no _java.lang.SecurityManager_ anymore (JEP 486), hence OWS can no longer run an application in a sandbox.
+If _false_, OWS refuses to launch, with Java 24 or later, applications that do not request _<all-permissions>_ in the JNLP file,
+and it does not offer to run applications in a sandbox (the _Sandbox_ option is removed from the security dialogs).
+Set it to _true_ to explicitly accept that such applications run with the full permissions of the user.
+Signed applications requesting _<all-permissions>_ are not affected.
+_deployment.nosecurity_ and the _-nosecurity_ command line argument do NOT imply this property.
+
 
 |===

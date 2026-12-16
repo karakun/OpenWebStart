@@ -70,6 +70,27 @@ public class DialogFactory {
         return handleYesNoDialogEdtConform(title, message);
     }
 
+    /**
+     * Shows a blocking dialog informing the user that the application cannot be run in a sandbox
+     * because it would be launched with Java 24+ (no SecurityManager, JEP 486), and that the property
+     * {@code propertyName} must explicitly be set to true in the given deployment properties file to run it.
+     */
+    public static void showNoSandboxNotPermittedDialog(final String javaVersion, final String propertyName, final String deploymentPropertiesFile) {
+        final Translator translator = Translator.getInstance();
+        final String title = translator.translate("dialog.noSandbox.title");
+        final String message = translator.translate("dialog.noSandbox.text", javaVersion, propertyName, deploymentPropertiesFile);
+
+        if (SwingUtils.isEventDispatchThread()) {
+            showConfirmDialog(title, message);
+        } else {
+            try {
+                SwingUtilities.invokeAndWait(() -> showConfirmDialog(title, message));
+            } catch (final Exception e) {
+                throw new RuntimeException("Internal runtime error while handling dialog", e);
+            }
+        }
+    }
+
     public static void showConfirmDialog(final String title, final String message) {
         final ModalDialog dialog = new ModalDialog();
         dialog.setTitle(title);

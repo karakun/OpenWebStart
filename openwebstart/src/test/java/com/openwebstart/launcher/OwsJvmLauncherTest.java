@@ -4,6 +4,8 @@ import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import com.openwebstart.jvm.runtimes.Vendor;
 import net.adoptopenjdk.icedteaweb.StringUtils;
+import net.adoptopenjdk.icedteaweb.jnlp.element.security.ApplicationPermissionLevel;
+import net.adoptopenjdk.icedteaweb.jnlp.version.VersionId;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionString;
 import net.sourceforge.jnlp.JNLPFile;
 import net.sourceforge.jnlp.JNLPFileFactory;
@@ -62,6 +64,31 @@ class OwsJvmLauncherTest {
                 Arguments.of("jnlp-5.jnlp", "1.8*", "*", null),
                 Arguments.of("jnlp-6.jnlp", "1.8*", "*", null),
                 Arguments.of("jnlp-7.jnlp", "1.8*", "AnyVendor", "http://www.any-vendor.net/jvm"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("noSandboxTestData")
+    public void testIsLaunchPermitted(final String javaVersion, final ApplicationPermissionLevel permissionLevel, final String noSandbox, final boolean expected) {
+        Assertions.assertEquals(expected, OwsJvmLauncher.isLaunchPermitted(VersionId.fromString(javaVersion), permissionLevel, noSandbox));
+    }
+
+    private static Stream<Arguments> noSandboxTestData() {
+        return Stream.of(
+                // Java < 24: deployment.nosandbox is ignored
+                Arguments.of("1.8.0_432", ApplicationPermissionLevel.NONE, null, true),
+                Arguments.of("17.0.13", null, "false", true),
+                Arguments.of("23.0.1", ApplicationPermissionLevel.NONE, "false", true),
+                Arguments.of("23.0.1", ApplicationPermissionLevel.ALL, "true", true),
+                // Java 24+: all-permissions applications are exempted
+                Arguments.of("24", ApplicationPermissionLevel.ALL, null, true),
+                Arguments.of("25.0.1", ApplicationPermissionLevel.ALL, "false", true),
+                // Java 24+: sandbox applications need deployment.nosandbox=true
+                Arguments.of("24", ApplicationPermissionLevel.NONE, null, false),
+                Arguments.of("24.0.2", null, null, false),
+                Arguments.of("25.0.1", ApplicationPermissionLevel.NONE, "false", false),
+                Arguments.of("25.0.1", ApplicationPermissionLevel.J2EE, "false", false),
+                Arguments.of("24.0.2", ApplicationPermissionLevel.NONE, "TRUE", true),
+                Arguments.of("25.0.1", null, "true", true));
     }
 
     private static URL toURL(final String urlString) {
