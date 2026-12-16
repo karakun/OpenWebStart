@@ -1316,6 +1316,10 @@ If _true_, it may lead to memory leak in the console if the application outputs 
 |X
 |Disable security in OWS. Default is _false_, i.e., security IS enabled by default.
 If _true_, then _java.lang.SecurityManger_ and _java.security.Policy_ are NOT set by OWS.
+With Java 24 or later there is no _java.lang.SecurityManager_ anymore (JEP 486), hence security is always disabled in this sense.
+Nevertheless, _deployment.security.itw.ignorecertissues=true_ (ignore certificate issues of the application's jars)
+only takes effect if security is disabled explicitly, i.e. _deployment.nosecurity=true_ or the _-nosecurity_ command line argument,
+in the same way as with older Java versions. _deployment.nosecurity_ does NOT imply _deployment.nosandbox_.
 
 |deployment.security.itw.checkKeystoreIntegrityWithPassword
 |X
