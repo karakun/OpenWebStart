@@ -32,6 +32,16 @@ public class OpenWebStartLauncher {
 
     private static final Logger LOG = LoggerFactory.getLogger(OpenWebStartLauncher.class);
 
+    /**
+     * System properties set by the install4j launcher which the install4j runtime uses to find the
+     * installation directory. They must be passed on to the phase two JVM started on macOS.
+     */
+    private static final List<String> INSTALL4J_LAUNCHER_PROPERTIES = Arrays.asList(
+            "install4j.launcherId",
+            "exe4j.moduleName",
+            "install4j.runtimeDir"
+    );
+
     static {
         if (InstallerUtil.isWindows()) {
             // Use system proxy in case access to windows registry is blocked
@@ -57,6 +67,15 @@ public class OpenWebStartLauncher {
                     final List<String> commands = new ArrayList<>();
                     commands.add(quoteIfRequired(JavaSystemProperties.getJavaHome() + "/bin/java"));
                     commands.add("-Dapple.awt.UIElement=true");
+                    // Pass on the install4j launcher properties so that the install4j runtime in the child JVM
+                    // can locate the installation's .install4j directory (i4jparams.conf, installer variables).
+                    // Without them it falls back to the temp native lib dir / current working directory.
+                    INSTALL4J_LAUNCHER_PROPERTIES.forEach(name -> {
+                        final String value = System.getProperty(name);
+                        if (value != null && !value.isEmpty()) {
+                            commands.add("-D" + name + "=" + value);
+                        }
+                    });
                     commands.add("-cp");
                     commands.add(JavaSystemProperties.getJavaClassPath());
                     commands.add(PhaseTwoWebStartLauncher.class.getName());

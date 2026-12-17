@@ -27,7 +27,7 @@ public class Install4JUtils {
             }
             return Optional.ofNullable(config.getApplicationVersion());
         } catch (IOException e) {
-            LOG.warn("Can not read application applicationVersion");
+            LOG.warn("Can not read application applicationVersion", e);
             return Optional.empty();
         }
     }
