@@ -12,6 +12,7 @@ import com.openwebstart.ui.Notifications;
 import net.adoptopenjdk.icedteaweb.Assert;
 import net.adoptopenjdk.icedteaweb.ProcessUtils;
 import net.adoptopenjdk.icedteaweb.StringUtils;
+import net.adoptopenjdk.icedteaweb.commandline.CommandLineOptions;
 import net.adoptopenjdk.icedteaweb.i18n.Translator;
 import net.adoptopenjdk.icedteaweb.jnlp.element.resource.JREDesc;
 import net.adoptopenjdk.icedteaweb.jnlp.element.security.ApplicationPermissionLevel;
@@ -190,44 +191,56 @@ public class OwsJvmLauncher implements JvmLauncher {
     /**
      * Since Java 24 there is no SecurityManager anymore (JEP 486), hence a JNLP application cannot be run
      * in a sandbox. Applications which would need a sandbox (i.e. those not requesting all-permissions)
-     * are only launched with Java 24+ if the user explicitly set {@link ConfigurationConstants#KEY_NOSANDBOX}
-     * to true. Otherwise, a dialog explains this to the user and stage 1 exits without launching stage 2.
+     * are only launched with Java 24+ if the user explicitly accepted to run them without sandbox
+     * ({@link ConfigurationConstants#KEY_NOSANDBOX} or -java24nosandbox) or disabled security
+     * ({@link ConfigurationConstants#KEY_NOSECURITY} or -nosecurity). Otherwise, a dialog explains this
+     * to the user and stage 1 exits without launching stage 2.
      */
     private void ensureLaunchWithoutSandboxPermittedOrExit(final JNLPFile jnlpFile, final VersionId javaVersion) {
         final ApplicationPermissionLevel permissionLevel = jnlpFile.getSecurity().getApplicationPermissionLevel();
-        final String noSandbox = JNLPRuntime.getConfiguration().getProperty(ConfigurationConstants.KEY_NOSANDBOX);
-        if (isLaunchPermitted(javaVersion, permissionLevel, noSandbox)) {
+        final boolean noSandbox = JNLPRuntime.isNoSandbox();
+        final boolean securityDisabledByUser = JNLPRuntime.isSecurityDisabledByUser();
+        if (isLaunchPermitted(javaVersion, permissionLevel, noSandbox, securityDisabledByUser)) {
             if (JAVA_24_OR_GREATER.contains(javaVersion)) {
-                LOG.warn("Launching application with Java {} which has no SecurityManager (JEP 486). Requested permission level: {}, {} = {}",
-                        javaVersion, permissionLevel, ConfigurationConstants.KEY_NOSANDBOX, noSandbox);
+                LOG.warn("Launching application with Java {} which has no SecurityManager (JEP 486). Requested permission level: {}, "
+                                + "noSandbox (-java24nosandbox / {}) = {}, nosecurity (-nosecurity / {}) = {}",
+                        javaVersion, permissionLevel, ConfigurationConstants.KEY_NOSANDBOX, noSandbox,
+                        ConfigurationConstants.KEY_NOSECURITY, securityDisabledByUser);
             }
             return;
         }
 
         final String deploymentPropertiesFile = getUserDeploymentPropertiesFilePath();
-        LOG.error("Refusing to launch application with Java {}: there is no SecurityManager (JEP 486), the application does not request all-permissions " +
-                        "and {} is not set to true in {}", javaVersion, ConfigurationConstants.KEY_NOSANDBOX, deploymentPropertiesFile);
+        LOG.error("Refusing to launch application with Java {}: there is no SecurityManager (JEP 486), the application does not request all-permissions, " +
+                        "{} is not set to true in {}, and neither {} nor {} was specified", javaVersion, ConfigurationConstants.KEY_NOSANDBOX,
+                deploymentPropertiesFile, CommandLineOptions.JAVA24NOSANDBOX.getOption(), CommandLineOptions.NOSEC.getOption());
         if (!JNLPRuntime.isHeadless()) {
-            DialogFactory.showNoSandboxNotPermittedDialog(javaVersion.toString(), ConfigurationConstants.KEY_NOSANDBOX, deploymentPropertiesFile);
+            DialogFactory.showNoSandboxNotPermittedDialog(javaVersion.toString(), ConfigurationConstants.KEY_NOSANDBOX,
+                    deploymentPropertiesFile, CommandLineOptions.JAVA24NOSANDBOX.getOption());
         }
         JNLPRuntime.exit(-1);
     }
 
     /**
-     * @param javaVersion     version of the JVM which would be used for stage 2
-     * @param permissionLevel the permission level requested in the JNLP file (may be null)
-     * @param noSandbox       value of the {@link ConfigurationConstants#KEY_NOSANDBOX} deployment property (may be null)
+     * @param javaVersion            version of the JVM which would be used for stage 2
+     * @param permissionLevel        the permission level requested in the JNLP file (may be null)
+     * @param noSandbox              whether running without sandbox was accepted ({@link ConfigurationConstants#KEY_NOSANDBOX}
+     *                               or -java24nosandbox), see {@link JNLPRuntime#isNoSandbox()}
+     * @param securityDisabledByUser whether security was disabled ({@link ConfigurationConstants#KEY_NOSECURITY}
+     *                               or -nosecurity), see {@link JNLPRuntime#isSecurityDisabledByUser()}
      * @return true if the application may be launched with the given JVM
      */
-    static boolean isLaunchPermitted(final VersionId javaVersion, final ApplicationPermissionLevel permissionLevel, final String noSandbox) {
+    static boolean isLaunchPermitted(final VersionId javaVersion, final ApplicationPermissionLevel permissionLevel,
+                                     final boolean noSandbox, final boolean securityDisabledByUser) {
         if (!JAVA_24_OR_GREATER.contains(javaVersion)) {
-            return true; // SecurityManager available, the sandbox is enforced, deployment.nosandbox is ignored
+            return true; // SecurityManager available, the sandbox is enforced, noSandbox is ignored
         }
         if (permissionLevel == ApplicationPermissionLevel.ALL) {
             // no sandbox requested; stage 2 refuses to grant all-permissions to jars which are not signed
             return true;
         }
-        return Boolean.parseBoolean(noSandbox);
+        // as with older Java versions, disabling security means that no sandbox is used
+        return noSandbox || securityDisabledByUser;
     }
 
     private static String getUserDeploymentPropertiesFilePath() {

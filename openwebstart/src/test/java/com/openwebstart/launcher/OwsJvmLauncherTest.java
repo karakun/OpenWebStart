@@ -68,27 +68,30 @@ class OwsJvmLauncherTest {
 
     @ParameterizedTest
     @MethodSource("noSandboxTestData")
-    public void testIsLaunchPermitted(final String javaVersion, final ApplicationPermissionLevel permissionLevel, final String noSandbox, final boolean expected) {
-        Assertions.assertEquals(expected, OwsJvmLauncher.isLaunchPermitted(VersionId.fromString(javaVersion), permissionLevel, noSandbox));
+    public void testIsLaunchPermitted(final String javaVersion, final ApplicationPermissionLevel permissionLevel,
+                                      final boolean noSandbox, final boolean noSecurity, final boolean expected) {
+        Assertions.assertEquals(expected, OwsJvmLauncher.isLaunchPermitted(VersionId.fromString(javaVersion), permissionLevel, noSandbox, noSecurity));
     }
 
     private static Stream<Arguments> noSandboxTestData() {
         return Stream.of(
-                // Java < 24: deployment.nosandbox is ignored
-                Arguments.of("1.8.0_432", ApplicationPermissionLevel.NONE, null, true),
-                Arguments.of("17.0.13", null, "false", true),
-                Arguments.of("23.0.1", ApplicationPermissionLevel.NONE, "false", true),
-                Arguments.of("23.0.1", ApplicationPermissionLevel.ALL, "true", true),
+                // Java < 24: noSandbox and nosecurity are not needed
+                Arguments.of("1.8.0_432", ApplicationPermissionLevel.NONE, false, false, true),
+                Arguments.of("17.0.13", null, false, false, true),
+                Arguments.of("23.0.1", ApplicationPermissionLevel.NONE, false, false, true),
+                Arguments.of("23.0.1", ApplicationPermissionLevel.ALL, true, true, true),
                 // Java 24+: all-permissions applications are exempted
-                Arguments.of("24", ApplicationPermissionLevel.ALL, null, true),
-                Arguments.of("25.0.1", ApplicationPermissionLevel.ALL, "false", true),
-                // Java 24+: sandbox applications need deployment.nosandbox=true
-                Arguments.of("24", ApplicationPermissionLevel.NONE, null, false),
-                Arguments.of("24.0.2", null, null, false),
-                Arguments.of("25.0.1", ApplicationPermissionLevel.NONE, "false", false),
-                Arguments.of("25.0.1", ApplicationPermissionLevel.J2EE, "false", false),
-                Arguments.of("24.0.2", ApplicationPermissionLevel.NONE, "TRUE", true),
-                Arguments.of("25.0.1", null, "true", true));
+                Arguments.of("24", ApplicationPermissionLevel.ALL, false, false, true),
+                Arguments.of("25.0.1", ApplicationPermissionLevel.ALL, false, false, true),
+                // Java 24+: sandbox applications need noSandbox or nosecurity
+                Arguments.of("24", ApplicationPermissionLevel.NONE, false, false, false),
+                Arguments.of("24.0.2", null, false, false, false),
+                Arguments.of("25.0.1", ApplicationPermissionLevel.J2EE, false, false, false),
+                Arguments.of("24.0.2", ApplicationPermissionLevel.NONE, true, false, true),
+                Arguments.of("25.0.1", null, true, false, true),
+                Arguments.of("24", ApplicationPermissionLevel.NONE, false, true, true),
+                Arguments.of("25.0.1", ApplicationPermissionLevel.J2EE, false, true, true),
+                Arguments.of("25.0.1", null, true, true, true));
     }
 
     private static URL toURL(final String urlString) {

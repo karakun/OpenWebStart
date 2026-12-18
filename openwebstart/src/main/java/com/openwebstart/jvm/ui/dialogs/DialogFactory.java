@@ -73,12 +73,14 @@ public class DialogFactory {
     /**
      * Shows a blocking dialog informing the user that the application cannot be run in a sandbox
      * because it would be launched with Java 24+ (no SecurityManager, JEP 486), and that the property
-     * {@code propertyName} must explicitly be set to true in the given deployment properties file to run it.
+     * {@code propertyName} must explicitly be set to true in the given deployment properties file, or OWS must be
+     * started with the command line argument {@code commandLineOption}, to run it.
      */
-    public static void showNoSandboxNotPermittedDialog(final String javaVersion, final String propertyName, final String deploymentPropertiesFile) {
+    public static void showNoSandboxNotPermittedDialog(final String javaVersion, final String propertyName,
+                                                       final String deploymentPropertiesFile, final String commandLineOption) {
         final Translator translator = Translator.getInstance();
         final String title = translator.translate("dialog.noSandbox.title");
-        final String message = translator.translate("dialog.noSandbox.text", javaVersion, propertyName, deploymentPropertiesFile);
+        final String message = translator.translate("dialog.noSandbox.text", javaVersion, propertyName, deploymentPropertiesFile, commandLineOption);
 
         if (SwingUtils.isEventDispatchThread()) {
             showConfirmDialog(title, message);

@@ -1084,6 +1084,29 @@ javaws -allowredirect http://jogamp.org/deployment/archive/rc/v2.3.2/jogl-demos/
 javaws -Xclearcache
 ----
 
+==== -java24nosandbox : Run applications without sandbox with Java 24 or later.
+
+Since Java 24 there is no _java.lang.SecurityManager_ anymore (JEP 486), hence OWS can no longer run an application in a sandbox.
+By default, OWS refuses to launch an application with Java 24 or later if the application does not request _<all-permissions>_ in the JNLP file.
+With _-java24nosandbox_ you explicitly accept that such an application runs with the full permissions of your user account.
+The checks of the application's signatures and certificates still apply. The argument is ignored with older Java versions.
+
+Windows ::
+[source]
+----
+javaws -java24nosandbox myApp.jnlp
+----
+
+Mac ::
+[source]
+----
+ open -a "OpenWebStart javaws" myApp.jnlp --args -java24nosandbox
+----
+
+This has the same effect as setting _deployment.security.java24plus.nosandbox=true_, see <<Configuration Properties Overview>>.
+The _-nosecurity_ command line argument and _deployment.nosecurity=true_ also allow such applications to run with Java 24 or later,
+but in addition they let _deployment.security.itw.ignorecertissues=true_ take effect, i.e. certificate issues of the application's jars can be ignored.
+
 === Configuration Properties Overview
 
 The following table provides an overview of the configuration properties of OpenWebStart.
@@ -1319,7 +1342,8 @@ If _true_, then _java.lang.SecurityManger_ and _java.security.Policy_ are NOT se
 With Java 24 or later there is no _java.lang.SecurityManager_ anymore (JEP 486), hence security is always disabled in this sense.
 Nevertheless, _deployment.security.itw.ignorecertissues=true_ (ignore certificate issues of the application's jars)
 only takes effect if security is disabled explicitly, i.e. _deployment.nosecurity=true_ or the _-nosecurity_ command line argument,
-in the same way as with older Java versions. _deployment.nosecurity_ does NOT imply _deployment.nosandbox_.
+in the same way as with older Java versions. _deployment.nosecurity_ and the _-nosecurity_ command line argument imply
+_deployment.security.java24plus.nosandbox_, i.e. with Java 24 or later OWS also launches applications that do not request _<all-permissions>_.
 
 |deployment.security.itw.checkKeystoreIntegrityWithPassword
 |X
@@ -1329,7 +1353,7 @@ If _false_, the keystores are loaded without password, so the user is not asked 
 The password is then only requested (and verified) when a keystore is modified and stored.
 Note that encrypted entries (e.g. certificates in a PKCS12 keystore) cannot be read without password.
 
-|deployment.nosandbox
+|deployment.security.java24plus.nosandbox
 |X
 |X
 |Only relevant if the application is run with Java 24 or later; ignored for older Java versions. Default is _false_.
@@ -1337,8 +1361,10 @@ Since Java 24 there is no _java.lang.SecurityManager_ anymore (JEP 486), hence O
 If _false_, OWS refuses to launch, with Java 24 or later, applications that do not request _<all-permissions>_ in the JNLP file,
 and it does not offer to run applications in a sandbox (the _Sandbox_ option is removed from the security dialogs).
 Set it to _true_ to explicitly accept that such applications run with the full permissions of the user.
+The _-java24nosandbox_ command line argument has the same effect.
 Signed applications requesting _<all-permissions>_ are not affected.
-_deployment.nosecurity_ and the _-nosecurity_ command line argument do NOT imply this property.
+In contrast to _deployment.nosecurity_, the checks of the application's signatures and certificates still apply.
+_deployment.nosecurity_ and the _-nosecurity_ command line argument imply this property.
 
 
 |===
