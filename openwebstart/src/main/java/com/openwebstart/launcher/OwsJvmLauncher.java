@@ -12,6 +12,7 @@ import com.openwebstart.ui.Notifications;
 import net.adoptopenjdk.icedteaweb.Assert;
 import net.adoptopenjdk.icedteaweb.ProcessUtils;
 import net.adoptopenjdk.icedteaweb.StringUtils;
+import net.adoptopenjdk.icedteaweb.commandline.CommandLineOptions;
 import net.adoptopenjdk.icedteaweb.i18n.Translator;
 import net.adoptopenjdk.icedteaweb.jnlp.element.resource.JREDesc;
 import net.adoptopenjdk.icedteaweb.jnlp.element.security.ApplicationPermissionLevel;
@@ -23,7 +24,9 @@ import net.adoptopenjdk.icedteaweb.logging.Logger;
 import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 import net.adoptopenjdk.icedteaweb.xmlparser.ParseException;
 import net.sourceforge.jnlp.JNLPFile;
+import net.sourceforge.jnlp.config.ConfigurationConstants;
 import net.sourceforge.jnlp.config.DeploymentConfiguration;
+import net.sourceforge.jnlp.config.PathsAndFiles;
 import net.sourceforge.jnlp.runtime.ApplicationInstance;
 import net.sourceforge.jnlp.runtime.Boot;
 import net.sourceforge.jnlp.runtime.JNLPRuntime;
@@ -137,6 +140,7 @@ public class OwsJvmLauncher implements JvmLauncher {
             final List<String> javawsArgs
     ) throws Exception {
         final RuntimeInfo runtimeInfo = getLocalJavaRuntimeOrExit(jnlpFile);
+        ensureLaunchWithoutSandboxPermittedOrExit(jnlpFile, runtimeInfo.runtime.getVersion());
         LOG.info("using java runtime at '{}' for launching managed application", runtimeInfo.runtime.getJavaHome());
         final LocalJavaRuntime javaRuntime = runtimeInfo.runtime;
         final List<String> vmArgs = new ArrayList<>();
@@ -182,6 +186,69 @@ public class OwsJvmLauncher implements JvmLauncher {
         } else {
             throw new RuntimeException("Java " + version + " is not supported");
         }
+    }
+
+    /**
+     * Since Java 24 there is no SecurityManager anymore (JEP 486), hence a JNLP application cannot be run
+     * in a sandbox. Applications which would need a sandbox (i.e. those not requesting all-permissions)
+     * are only launched with Java 24+ if the user explicitly accepted to run them without sandbox
+     * ({@link ConfigurationConstants#KEY_NOSANDBOX} or -java24nosandbox) or disabled security
+     * ({@link ConfigurationConstants#KEY_NOSECURITY} or -nosecurity). Otherwise, a dialog explains this
+     * to the user and stage 1 exits without launching stage 2.
+     */
+    private void ensureLaunchWithoutSandboxPermittedOrExit(final JNLPFile jnlpFile, final VersionId javaVersion) {
+        final ApplicationPermissionLevel permissionLevel = jnlpFile.getSecurity().getApplicationPermissionLevel();
+        final boolean noSandbox = JNLPRuntime.isNoSandbox();
+        final boolean securityDisabledByUser = JNLPRuntime.isSecurityDisabledByUser();
+        if (isLaunchPermitted(javaVersion, permissionLevel, noSandbox, securityDisabledByUser)) {
+            if (JAVA_24_OR_GREATER.contains(javaVersion)) {
+                LOG.warn("Launching application with Java {} which has no SecurityManager (JEP 486). Requested permission level: {}, "
+                                + "noSandbox (-java24nosandbox / {}) = {}, nosecurity (-nosecurity / {}) = {}",
+                        javaVersion, permissionLevel, ConfigurationConstants.KEY_NOSANDBOX, noSandbox,
+                        ConfigurationConstants.KEY_NOSECURITY, securityDisabledByUser);
+            }
+            return;
+        }
+
+        final String deploymentPropertiesFile = getUserDeploymentPropertiesFilePath();
+        LOG.error("Refusing to launch application with Java {}: there is no SecurityManager (JEP 486), the application does not request all-permissions, " +
+                        "{} is not set to true in {}, and neither {} nor {} was specified", javaVersion, ConfigurationConstants.KEY_NOSANDBOX,
+                deploymentPropertiesFile, CommandLineOptions.JAVA24NOSANDBOX.getOption(), CommandLineOptions.NOSEC.getOption());
+        if (!JNLPRuntime.isHeadless()) {
+            DialogFactory.showNoSandboxNotPermittedDialog(javaVersion.toString(), ConfigurationConstants.KEY_NOSANDBOX,
+                    deploymentPropertiesFile, CommandLineOptions.JAVA24NOSANDBOX.getOption());
+        }
+        JNLPRuntime.exit(-1);
+    }
+
+    /**
+     * @param javaVersion            version of the JVM which would be used for stage 2
+     * @param permissionLevel        the permission level requested in the JNLP file (may be null)
+     * @param noSandbox              whether running without sandbox was accepted ({@link ConfigurationConstants#KEY_NOSANDBOX}
+     *                               or -java24nosandbox), see {@link JNLPRuntime#isNoSandbox()}
+     * @param securityDisabledByUser whether security was disabled ({@link ConfigurationConstants#KEY_NOSECURITY}
+     *                               or -nosecurity), see {@link JNLPRuntime#isSecurityDisabledByUser()}
+     * @return true if the application may be launched with the given JVM
+     */
+    static boolean isLaunchPermitted(final VersionId javaVersion, final ApplicationPermissionLevel permissionLevel,
+                                     final boolean noSandbox, final boolean securityDisabledByUser) {
+        if (!JAVA_24_OR_GREATER.contains(javaVersion)) {
+            return true; // SecurityManager available, the sandbox is enforced, noSandbox is ignored
+        }
+        if (permissionLevel == ApplicationPermissionLevel.ALL) {
+            // no sandbox requested; stage 2 refuses to grant all-permissions to jars which are not signed
+            return true;
+        }
+        // as with older Java versions, disabling security means that no sandbox is used
+        return noSandbox || securityDisabledByUser;
+    }
+
+    private static String getUserDeploymentPropertiesFilePath() {
+        final String localDeploymentPropertiesFilePath = System.getProperty(DeploymentConfiguration.LOCAL_DEPLOYMENT_PROPERTIES_FILE_PATH);
+        if (localDeploymentPropertiesFilePath != null) {
+            return localDeploymentPropertiesFilePath;
+        }
+        return PathsAndFiles.USER_DEPLOYMENT_FILE.getFullPath();
     }
 
     private static String getPropertyNames(List<String> vmArgsFromDeploymentProp) {
