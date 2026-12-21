@@ -22,6 +22,8 @@ import com.openwebstart.util.ExtractUtil;
 import com.openwebstart.util.FolderFactory;
 import com.openwebstart.util.Subscription;
 import net.adoptopenjdk.icedteaweb.Assert;
+import net.adoptopenjdk.icedteaweb.JavaSystemProperties;
+import net.adoptopenjdk.icedteaweb.StringUtils;
 import net.adoptopenjdk.icedteaweb.i18n.Translator;
 import net.adoptopenjdk.icedteaweb.io.FileUtils;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionId;
@@ -35,11 +37,14 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -48,6 +53,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_CACHE_CLEANUP_ENABLED;
@@ -61,6 +68,11 @@ public final class LocalRuntimeManager {
     private static final Logger LOG = LoggerFactory.getLogger(LocalRuntimeManager.class);
 
     private static final LocalRuntimeManager INSTANCE = new LocalRuntimeManager();
+
+    static final String JAVA_HOME_ENV = "JAVA_HOME";
+    static final String PATH_ENV = "PATH";
+    private static final String RELEASE_FILE = "release";
+    private static final String JAVA_EXECUTABLE = OsUtil.isWindows() ? "java.exe" : "java";
 
     private final List<LocalJavaRuntime> runtimes = new CopyOnWriteArrayList<>();
 
@@ -477,11 +489,221 @@ public final class LocalRuntimeManager {
 
         return runtimes.stream()
                 .filter(r -> r.isActive() == active)
-                .filter(r -> Objects.equals(vendor, ANY_VENDOR) || Objects.equals(vendor, r.getVendor()))
-                .filter(r -> versionString.contains(r.getVersion()))
-                .filter(r -> Optional.ofNullable(RuntimeManagerConfig.getSupportedVersionRange()).map(v -> v.contains(r.getVersion())).orElse(true))
-                .filter(r -> operationSystem == r.getOperationSystem())
+                .filter(r -> matches(r, versionString, vendor, operationSystem))
                 .max(new RuntimeVersionComparator(versionString));
+    }
+
+    private static boolean matches(LocalJavaRuntime runtime, VersionString versionString, Vendor vendor, OperationSystem operationSystem) {
+        return (Objects.equals(vendor, ANY_VENDOR) || Objects.equals(vendor, runtime.getVendor()))
+                && versionString.contains(runtime.getVersion())
+                && Optional.ofNullable(RuntimeManagerConfig.getSupportedVersionRange()).map(v -> v.contains(runtime.getVersion())).orElse(true)
+                && operationSystem == runtime.getOperationSystem();
+    }
+
+    /**
+     * Last resort: checks whether the JVM found on the {@code PATH} or the one referenced by the {@code JAVA_HOME}
+     * environment variable (in this order) matches the requested version, vendor and operating system (including the
+     * supported version range from the configuration).
+     * The {@code PATH} comes first since its JVM is the one used when running {@code java} on the command line.
+     * The runtime is not added to the runtimes managed by OWS.
+     * A JVM which is already known by OWS is ignored since it has already been considered (or was deactivated by the user).
+     * The JVM bundled with OWS (the one running this code) is ignored as well: the OWS launcher puts it at the beginning
+     * of the {@code PATH}, it is however not meant to run applications.
+     */
+    Optional<LocalJavaRuntime> getSystemRuntime(final VersionString versionString, final Vendor vendor, final OperationSystem operationSystem) {
+        final Map<String, String> env = System.getenv();
+        return getSystemRuntime(getEnv(env, PATH_ENV), getEnv(env, JAVA_HOME_ENV), internalJavaHome(),
+                versionString, vendor, operationSystem, JdkFinder::getLocalJavaRuntime);
+    }
+
+    Optional<LocalJavaRuntime> getSystemRuntime(final String pathValue, final String javaHomeValue, final Path internalJavaHome,
+                                                final VersionString versionString, final Vendor vendor,
+                                                final OperationSystem operationSystem, final Function<Path, LocalJavaRuntime> runtimeDetector) {
+        Assert.requireNonNull(versionString, "versionString");
+        Assert.requireNonNull(vendor, "vendor");
+        Assert.requireNonNull(operationSystem, "operationSystem");
+        Assert.requireNonNull(runtimeDetector, "runtimeDetector");
+
+        LOG.info("Looking for a JVM on {} and in {} matching version '{}', vendor '{}' and os '{}'",
+                PATH_ENV, JAVA_HOME_ENV, versionString, vendor, operationSystem);
+
+        final Optional<Path> fromPath = javaHomeFromPath(pathValue, internalJavaHome);
+        final Optional<LocalJavaRuntime> pathRuntime = fromPath
+                .flatMap(javaHome -> checkSystemRuntime(PATH_ENV, javaHome, versionString, vendor, operationSystem, runtimeDetector));
+        if (pathRuntime.isPresent()) {
+            return pathRuntime;
+        }
+
+        final Optional<Path> fromJavaHome = javaHomeFromJavaHome(javaHomeValue, internalJavaHome);
+        if (fromJavaHome.isPresent() && fromPath.isPresent() && isSameJvm(fromPath.get(), fromJavaHome.get())) {
+            LOG.info("JVM '{}' in {} is the same as the one on {} and has already been checked", fromJavaHome.get(), JAVA_HOME_ENV, PATH_ENV);
+        } else {
+            final Optional<LocalJavaRuntime> javaHomeRuntime = fromJavaHome
+                    .flatMap(javaHome -> checkSystemRuntime(JAVA_HOME_ENV, javaHome, versionString, vendor, operationSystem, runtimeDetector));
+            if (javaHomeRuntime.isPresent()) {
+                return javaHomeRuntime;
+            }
+        }
+
+        LOG.info("No JVM matching version '{}', vendor '{}' and os '{}' found on {} or in {}",
+                versionString, vendor, operationSystem, PATH_ENV, JAVA_HOME_ENV);
+        return Optional.empty();
+    }
+
+    private Optional<LocalJavaRuntime> checkSystemRuntime(final String source, final Path javaHome, final VersionString versionString, final Vendor vendor,
+                                                          final OperationSystem operationSystem, final Function<Path, LocalJavaRuntime> runtimeDetector) {
+        if (runtimes.stream().anyMatch(r -> isSameJvm(r.getJavaHome(), javaHome))) {
+            LOG.info("JVM '{}' from {} is already known to OWS and has been considered before (or was deactivated), will not use it", javaHome, source);
+            return Optional.empty();
+        }
+
+        try {
+            final LocalJavaRuntime runtime = runtimeDetector.apply(javaHome);
+            if (matches(runtime, versionString, vendor, operationSystem)) {
+                LOG.info("JVM '{}' ({}) from {} matches requested version '{}', vendor '{}' and os '{}'",
+                        javaHome, runtime, source, versionString, vendor, operationSystem);
+                return Optional.of(runtime);
+            }
+            final String supportedRange = Optional.ofNullable(RuntimeManagerConfig.getSupportedVersionRange())
+                    .map(range -> " or is outside the supported version range '" + range + "'")
+                    .orElse("");
+            LOG.info("JVM '{}' ({}) from {} does not match requested version '{}', vendor '{}' and os '{}'{}",
+                    javaHome, runtime, source, versionString, vendor, operationSystem, supportedRange);
+        } catch (final Exception e) {
+            LOG.warn("Cannot use JVM '{}' from {}: {}", javaHome, source, e.getMessage());
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Path> javaHomeFromJavaHome(final String javaHomeValue, final Path internalJavaHome) {
+        LOG.info("Looking for JVM in {}", JAVA_HOME_ENV);
+        if (StringUtils.isBlank(javaHomeValue)) {
+            LOG.info("{} is not set", JAVA_HOME_ENV);
+            return Optional.empty();
+        }
+        final String value = unquote(javaHomeValue);
+        try {
+            final Path path = Paths.get(value).toAbsolutePath().normalize();
+            if (!JdkFinder.isJavaHome(path)) {
+                LOG.info("{} '{}' does not point to a JVM", JAVA_HOME_ENV, value);
+                return Optional.empty();
+            }
+            if (isSameJvm(path, internalJavaHome)) {
+                LOG.info("Ignoring {} '{}' since it is the JVM bundled with OpenWebStart", JAVA_HOME_ENV, value);
+                return Optional.empty();
+            }
+            LOG.info("Found JVM '{}' in {}", path, JAVA_HOME_ENV);
+            return Optional.of(path);
+        } catch (final InvalidPathException e) {
+            LOG.info("{} '{}' is not a valid path: {}", JAVA_HOME_ENV, value, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Returns the java home of the first java executable on the {@code PATH} which belongs to a JVM installation.
+     * Symbolic links are resolved (e.g. {@code /usr/bin/java} on Linux or the {@code javapath} folder of the Oracle
+     * installer on Windows). Executables which do not belong to a JVM installation (no {@code release} file in the
+     * java home, like the {@code /usr/bin/java} launcher stub on macOS) are skipped, as is the JVM bundled with OWS.
+     */
+    private static Optional<Path> javaHomeFromPath(final String pathValue, final Path internalJavaHome) {
+        LOG.info("Looking for JVM on {}", PATH_ENV);
+        if (StringUtils.isBlank(pathValue)) {
+            LOG.info("{} is not set", PATH_ENV);
+            return Optional.empty();
+        }
+        for (final String entry : pathValue.split(Pattern.quote(File.pathSeparator))) {
+            if (StringUtils.isBlank(entry)) {
+                continue;
+            }
+            try {
+                final Path java = Paths.get(unquote(entry)).resolve(JAVA_EXECUTABLE);
+                if (!isJavaExecutable(java)) {
+                    continue;
+                }
+                final Optional<Path> javaHome = javaHomeOfExecutable(java);
+                if (!javaHome.isPresent()) {
+                    LOG.info("Skipping '{}' on {} since it does not belong to a JVM installation", java, PATH_ENV);
+                } else if (isSameJvm(javaHome.get(), internalJavaHome)) {
+                    LOG.info("Skipping '{}' on {} since it is the JVM bundled with OpenWebStart", java, PATH_ENV);
+                } else {
+                    LOG.info("Found JVM '{}' on {} (java executable '{}')", javaHome.get(), PATH_ENV, java);
+                    return javaHome;
+                }
+            } catch (final InvalidPathException e) {
+                LOG.debug("Ignoring an invalid {} entry", PATH_ENV);
+            }
+        }
+        LOG.info("No JVM found on {}", PATH_ENV);
+        return Optional.empty();
+    }
+
+    private static Optional<Path> javaHomeOfExecutable(final Path java) {
+        try {
+            final Path bin = java.toRealPath().getParent();
+            if (bin == null || bin.getParent() == null || !"bin".equalsIgnoreCase(String.valueOf(bin.getFileName()))) {
+                return Optional.empty();
+            }
+            final Path javaHome = bin.getParent().toAbsolutePath().normalize();
+            if (JdkFinder.isJavaHome(javaHome) && Files.isRegularFile(javaHome.resolve(RELEASE_FILE))) {
+                return Optional.of(javaHome);
+            }
+        } catch (final IOException e) {
+            LOG.debug("Cannot resolve '{}': {}", java, e.getMessage());
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isJavaExecutable(final Path java) {
+        return Files.isRegularFile(java) && (OsUtil.isWindows() || Files.isExecutable(java));
+    }
+
+    /**
+     * Compares two java homes. {@link Files#isSameFile} also handles different spellings of the same directory,
+     * e.g. different case on Windows ({@code c:\openwebstart\jre} vs. {@code C:\OpenWebStart\jre}) or symbolic links.
+     */
+    static boolean isSameJvm(final Path javaHome, final Path otherJavaHome) {
+        if (javaHome == null || otherJavaHome == null) {
+            return false;
+        }
+        try {
+            return Files.isSameFile(javaHome, otherJavaHome);
+        } catch (final IOException | SecurityException e) {
+            final Path first = javaHome.toAbsolutePath().normalize();
+            final Path second = otherJavaHome.toAbsolutePath().normalize();
+            return OsUtil.isWindows() ? first.toString().equalsIgnoreCase(second.toString()) : first.equals(second);
+        }
+    }
+
+    private static Path internalJavaHome() {
+        try {
+            final String javaHome = JavaSystemProperties.getJavaHome();
+            return StringUtils.isBlank(javaHome) ? null : Paths.get(javaHome);
+        } catch (final InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Returns the value of an environment variable. The name of an environment variable differs between operating
+     * systems (e.g. {@code Path} on Windows, {@code PATH} on Linux and macOS), hence the name is matched ignoring the
+     * case if there is no exact match.
+     */
+    static String getEnv(final Map<String, String> env, final String name) {
+        final String value = env.get(name);
+        if (value != null) {
+            return value;
+        }
+        return env.entrySet().stream()
+                .filter(e -> e.getKey() != null && e.getKey().toUpperCase(Locale.ROOT).equals(name.toUpperCase(Locale.ROOT)))
+                .map(Map.Entry::getValue)
+                .findFirst()
+                .orElse(null);
+    }
+
+    // on Windows values are sometimes surrounded by quotes
+    private static String unquote(final String value) {
+        return value.trim().replaceAll("^\"|\"$", "");
     }
 
     boolean hasManagedRuntime(final VersionId versionId, final Vendor vendor, final OperationSystem os) {

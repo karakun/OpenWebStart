@@ -29,6 +29,7 @@ import static com.openwebstart.config.OwsDefaultsProvider.JVM_UPDATE_STRATEGY;
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_VENDOR;
 import static com.openwebstart.config.OwsDefaultsProvider.MAX_DAYS_UNUSED_IN_JVM_CACHE;
 import static com.openwebstart.config.OwsDefaultsProvider.SEARCH_FOR_LOCAL_JVM_ON_STARTUP;
+import static com.openwebstart.config.OwsDefaultsProvider.SEARCH_JVM_ON_PATH_AND_JAVA_HOME;
 import static com.openwebstart.config.OwsDefaultsProvider.SHORTCUT_UPDATE_STRATEGY;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_ASSUME_FILE_STEM_IN_CODEBASE;
 import static net.sourceforge.jnlp.config.ConfigurationConstants.KEY_CACHE_MAX_SIZE;
@@ -83,6 +84,7 @@ class InitialConfigurationCheck {
             EXCLUDE_DEFAULT_JVM_LOCATION,
             JVM_CACHE_CLEANUP_ENABLED,
             CUSTOM_JVM_LOCATION,
+            SEARCH_JVM_ON_PATH_AND_JAVA_HOME,
             KEY_PROXY_HTTP_HOST,
             KEY_PROXY_HTTPS_HOST,
             KEY_PROXY_HTTP_PORT,

@@ -27,6 +27,7 @@ import static com.openwebstart.config.OwsDefaultsProvider.JVM_SUPPORTED_VERSION_
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_UPDATE_STRATEGY;
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_VENDOR;
 import static com.openwebstart.config.OwsDefaultsProvider.MAX_DAYS_UNUSED_IN_JVM_CACHE;
+import static com.openwebstart.config.OwsDefaultsProvider.SEARCH_JVM_ON_PATH_AND_JAVA_HOME;
 
 public class RuntimeManagerConfig {
     private static final Logger LOG = LoggerFactory.getLogger(RuntimeManagerConfig.class);
@@ -107,6 +108,17 @@ public class RuntimeManagerConfig {
 
     public static void setDefaultVendor(final String defaultVendor) {
         config().setProperty(JVM_VENDOR, defaultVendor);
+    }
+
+    /**
+     * @return true if the JVM on the PATH or in JAVA_HOME may be used as last resort if no other suitable JVM was found
+     */
+    public static boolean isSearchOnPathAndJavaHome() {
+        return Boolean.parseBoolean(config().getProperty(SEARCH_JVM_ON_PATH_AND_JAVA_HOME));
+    }
+
+    public static void setSearchOnPathAndJavaHome(final boolean searchOnPathAndJavaHome) {
+        config().setProperty(SEARCH_JVM_ON_PATH_AND_JAVA_HOME, Boolean.toString(searchOnPathAndJavaHome));
     }
 
     public static RuntimeUpdateStrategy getStrategy() {

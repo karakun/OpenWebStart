@@ -88,19 +88,36 @@ public class OwsJvmLauncher implements JvmLauncher {
     private RuntimeInfo getLocalJavaRuntimeOrExit(final JNLPFile jnlpFile) {
         final Optional<RuntimeInfo> javaRuntime = getJavaRuntime(jnlpFile);
         if (!javaRuntime.isPresent()) {
-            final Exception e = new IllegalStateException("could not find any suitable runtime");
-            DialogFactory.showErrorDialog(Translator.getInstance().translate("jvmManager.error.noRuntimeFound"), e);
+            final String requestedVersions = describeRequestedVersions(getRequestedJres(jnlpFile));
+            final Exception e = new IllegalStateException("could not find any suitable runtime for requested Java version " + requestedVersions);
+            LOG.error("No suitable JVM found for requested Java version {}", requestedVersions);
+            DialogFactory.showErrorDialog(Translator.getInstance().translate("jvmManager.error.noRuntimeFound", requestedVersions), e);
             return JNLPRuntime.exit(-1);
         }
         return javaRuntime.get();
     }
 
-    Optional<RuntimeInfo> getJavaRuntime(final JNLPFile jnlpFile) {
-        Assert.requireNonNull(jnlpFile, "jnlpFile");
+    /**
+     * @return the Java versions requested by the JREs (as used for the lookup), e.g. {@code "1.8*, 11+ (32 bit)"}
+     */
+    static String describeRequestedVersions(final List<JREDesc> jres) {
+        return jres.stream()
+                .map(jre -> JvmVersionUtils.fromJnlp(jre.getVersion()) + (jre.isRequire32Bit() ? " (32 bit)" : ""))
+                .distinct()
+                .collect(Collectors.joining(", "));
+    }
+
+    private List<JREDesc> getRequestedJres(final JNLPFile jnlpFile) {
         final List<JREDesc> jres = new ArrayList<>(asList(jnlpFile.getResources().getJREs()));
         if (jres.isEmpty()) {
             jres.add(getDefaultJRE());
         }
+        return jres;
+    }
+
+    Optional<RuntimeInfo> getJavaRuntime(final JNLPFile jnlpFile) {
+        Assert.requireNonNull(jnlpFile, "jnlpFile");
+        final List<JREDesc> jres = getRequestedJres(jnlpFile);
         for (JREDesc jre : jres) {
             final VersionString version = JvmVersionUtils.fromJnlp(jre.getVersion());
             final Vendor vendor = Vendor.fromStringOrAny(jre.getVendor());
@@ -115,6 +132,21 @@ public class OwsJvmLauncher implements JvmLauncher {
                 final String msg = Translator.getInstance().translate("jvmManager.error.downloadWithDetails", version, jre.getLocation());
                 LOG.warn(msg, e);
                 Notifications.showError(msg);
+            }
+        }
+
+        LOG.debug("No suitable runtime found for the JREs requested in the JNLP file. Checking JVM on PATH or in JAVA_HOME as last resort (if enabled).");
+        for (JREDesc jre : jres) {
+            final VersionString version = JvmVersionUtils.fromJnlp(jre.getVersion());
+            final Vendor vendor = Vendor.fromStringOrAny(jre.getVendor());
+            try {
+                final Optional<LocalJavaRuntime> javaRuntime = javaRuntimeProvider.getSystemJavaRuntime(version, vendor, jre.isRequire32Bit());
+                if (javaRuntime.isPresent()) {
+                    LOG.info("Using system JVM {} (PATH or JAVA_HOME) as no other suitable runtime was found", javaRuntime.get());
+                    return javaRuntime.map(r -> new RuntimeInfo(r, jre));
+                }
+            } catch (final Exception e) {
+                LOG.warn("Error while checking system JVM (PATH or JAVA_HOME) for version '" + version + "'", e);
             }
         }
 

@@ -42,6 +42,7 @@ public class OwsDefaultsProvider implements DefaultsProvider {
     public static final String SEARCH_FOR_LOCAL_JVM_ON_STARTUP = "ows.jvm.manager.searchLocalAtStartup";
     public static final String EXCLUDE_DEFAULT_JVM_LOCATION = "ows.jvm.manager.excludeDefaultSearchLocation";
     public static final String CUSTOM_JVM_LOCATION = "ows.jvm.manager.customSearchLocation";
+    public static final String SEARCH_JVM_ON_PATH_AND_JAVA_HOME = "ows.jvm.manager.searchOnPathAndJavaHome";
 
 
     public static final String PROXY_PAC_CACHE = "deployment.proxy.pac.cache";
@@ -195,6 +196,11 @@ public class OwsDefaultsProvider implements DefaultsProvider {
                         CUSTOM_JVM_LOCATION,
                         null,
                         null
+                ),
+                Setting.createDefault(
+                        SEARCH_JVM_ON_PATH_AND_JAVA_HOME,
+                        Boolean.FALSE.toString(),
+                        ValidatorFactory.createBooleanValidator()
                 ),
                 Setting.createDefault(
                         SHORTCUT_UPDATE_STRATEGY,

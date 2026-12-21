@@ -4,21 +4,30 @@ import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import com.openwebstart.jvm.runtimes.Vendor;
 import net.adoptopenjdk.icedteaweb.StringUtils;
+import net.adoptopenjdk.icedteaweb.jnlp.element.resource.JREDesc;
 import net.adoptopenjdk.icedteaweb.jnlp.element.security.ApplicationPermissionLevel;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionId;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionString;
 import net.sourceforge.jnlp.JNLPFile;
 import net.sourceforge.jnlp.JNLPFileFactory;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.file.Paths;
+import java.text.MessageFormat;
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.ResourceBundle;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 class OwsJvmLauncherTest {
@@ -53,6 +62,100 @@ class OwsJvmLauncherTest {
         launcher.getJavaRuntime(file);
 
         //no 'than' part since the assertations happens in the dummy JavaRuntimeProvider
+    }
+
+    @Test
+    public void testJavaHomeIsUsedAsLastResort() throws Exception {
+        //given
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-7.jnlp"));
+        final AtomicInteger regularLookups = new AtomicInteger();
+        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
+            @Override
+            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
+                regularLookups.incrementAndGet();
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
+                Assertions.assertTrue(regularLookups.get() > 0, "JAVA_HOME must only be checked after the regular lookup");
+                Assertions.assertEquals(VersionString.fromString("1.8*"), version);
+                Assertions.assertEquals(Vendor.fromStringOrAny("AnyVendor"), vendor);
+                return Optional.of(runtimeDummy);
+            }
+        };
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertTrue(runtime.isPresent());
+    }
+
+    @Test
+    public void testJavaHomeIsNotCheckedIfRuntimeFound() throws Exception {
+        //given
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-1.jnlp"));
+        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
+            @Override
+            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
+                return Optional.of(runtimeDummy);
+            }
+
+            @Override
+            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
+                return Assertions.fail("JAVA_HOME must not be checked if a runtime was found");
+            }
+        };
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertTrue(runtime.isPresent());
+    }
+
+    @Test
+    public void testNoRuntimeIfJavaHomeDoesNotMatch() throws Exception {
+        //given
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-1.jnlp"));
+        final JavaRuntimeProvider provider = (version, vendor, url, require32bit) -> Optional.empty();
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertFalse(runtime.isPresent());
+    }
+
+    @Test
+    public void testDescribeRequestedVersions() throws Exception {
+        //given
+        final List<JREDesc> jres = Arrays.asList(
+                new JREDesc(VersionString.fromString("8"), null, false, null, null, null, null, null),
+                new JREDesc(VersionString.fromString("11+"), "Karakun", true, null, null, null, null, null),
+                new JREDesc(VersionString.fromString("11+"), null, true, null, null, null, null, null));
+
+        //when
+        final String description = OwsJvmLauncher.describeRequestedVersions(jres);
+
+        //than
+        Assertions.assertEquals("8*, 11+ (32 bit)", description);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "de", "es", "fr", "pt"})
+    public void testNoRuntimeFoundMessageContainsRequestedVersion(final String language) {
+        //given
+        final ResourceBundle bundle = ResourceBundle.getBundle("i18n", Locale.forLanguageTag(language),
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+
+        //when
+        final String message = MessageFormat.format(bundle.getString("jvmManager.error.noRuntimeFound"), "1.8*, 11+");
+
+        //than
+        Assertions.assertTrue(message.endsWith("1.8*, 11+"), message);
+        Assertions.assertFalse(message.contains("{0}"), message);
     }
 
     private static Stream<Arguments> testData() {

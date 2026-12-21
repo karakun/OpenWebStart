@@ -79,7 +79,21 @@ public class JdkFinder {
         return Files.isRegularFile(path.resolve("bin" + File.separatorChar + "java.exe"));
     }
 
-    private static LocalJavaRuntime getLocalJavaRuntime(final Path javaHome) {
+    public static boolean isJavaHome(final Path path) {
+        try {
+            return isJavaHome(path, Files.readAttributes(path, BasicFileAttributes.class));
+        } catch (final IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Determines the runtime located at the given java home by executing its java binary.
+     *
+     * @throws IllegalArgumentException if the java home is the internal JVM of OpenWebStart
+     * @throws IllegalStateException    if the properties of the JVM cannot be read
+     */
+    public static LocalJavaRuntime getLocalJavaRuntime(final Path javaHome) {
         Assert.requireNonNull(javaHome, "javaHome");
         if (isInternalJvm(javaHome)) {
             LOG.info("JVM '{}' won't be used since it is the internal OpenWebStart JVM", javaHome);

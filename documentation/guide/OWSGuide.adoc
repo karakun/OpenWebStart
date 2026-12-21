@@ -584,6 +584,24 @@ ows.jvm.manager.excludeDefaultSearchLocation=true
 ows.jvm.manager.customSearchLocation=c\:/path/to/jvm,c:\\path\\to\\other\\jvm
 ----
 
+===== Using the JVM on the PATH or in JAVA_HOME
+
+As a last resort, if no suitable JVM was found for any of the JVMs requested in the JNLP file (neither locally nor on the JVM server),
+OpenWebStart can use the JVM found on the `PATH` or referenced by the `JAVA_HOME` environment variable.
+This is disabled by default and can be enabled in the _deployment properties_ or in the _response.varfile_:
+
+[source]
+----
+ows.jvm.manager.searchOnPathAndJavaHome=true
+----
+
+The JVM on the `PATH` (i.e. the one used when running `java` on the command line) is checked first, then the one in `JAVA_HOME`.
+The JVM is only used if it matches the version, vendor and architecture requested in the JNLP file and the supported version range (`ows.jvm.manager.versionRange`).
+The JVM bundled with OpenWebStart and JVMs already known to OpenWebStart (including deactivated ones) are ignored.
+The JVM is used for the launch only, it is not added to the list of JVMs managed by OpenWebStart.
+
+Combined with `ows.jvm.manager.updateStrategy=NO_REMOTE` this allows to use an already installed JVM without configuring its location.
+
 ===== Choosing the JVM version
 OWS starts the JNLP application with the JVM that best matches the JVM specified in the JNLP file.
 
@@ -1185,6 +1203,11 @@ AUTOMATICALLY_DOWNLOAD (check and install for newest JVM)
 |X
 |X
 |Comma separated list of custom locations to search for JVMs. Default is empty.
+
+|ows.jvm.manager.searchOnPathAndJavaHome
+|X
+|X
+|If set to _true_, OpenWebStart uses the JVM found on the PATH or in JAVA_HOME as last resort if no other suitable JVM was found. Default is _false_.
 
 |deployment.proxy.http.host
 |X

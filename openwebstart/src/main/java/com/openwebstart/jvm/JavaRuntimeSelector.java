@@ -20,6 +20,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import static com.openwebstart.config.OwsDefaultsProvider.SEARCH_JVM_ON_PATH_AND_JAVA_HOME;
 import static com.openwebstart.jvm.RuntimeUpdateStrategy.DO_NOTHING_ON_LOCAL_MATCH;
 import static com.openwebstart.jvm.RuntimeUpdateStrategy.NO_REMOTE;
 
@@ -45,9 +46,7 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
         LOG.debug("requested: JRE with version string '{}' and vendor '{}', require 32 bit = {}, from {}", versionString, vendorFromJnlp, require32bit, serverEndpointFromJnlp);
 
         final RuntimeUpdateStrategy updateStrategy = RuntimeManagerConfig.getStrategy();
-        final Vendor vendor = Optional.ofNullable(vendorFromJnlp)
-                .filter(v -> isVendorFromJnlpAllowed())
-                .orElseGet(() -> Vendor.fromStringOrAny(RuntimeManagerConfig.getVendor()));
+        final Vendor vendor = resolveVendor(vendorFromJnlp);
 
         final OperationSystem os = getOperationSystem(require32bit);
 
@@ -85,6 +84,28 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
             LOG.debug("Newer runtime {} installed", installedRuntime.get());
             return installedRuntime;
         }
+    }
+
+    @Override
+    public Optional<LocalJavaRuntime> getSystemJavaRuntime(final VersionString versionString, final Vendor vendorFromJnlp, final boolean require32bit) {
+        Assert.requireNonNull(versionString, "versionString");
+
+        if (!RuntimeManagerConfig.isSearchOnPathAndJavaHome()) {
+            LOG.debug("Not looking for a JVM on PATH or in JAVA_HOME since '{}' is not set to true", SEARCH_JVM_ON_PATH_AND_JAVA_HOME);
+            return Optional.empty();
+        }
+
+        final Vendor vendor = resolveVendor(vendorFromJnlp);
+        final OperationSystem os = getOperationSystem(require32bit);
+
+        LOG.debug("Trying to use JVM from PATH or JAVA_HOME. Requested version: '{}', vendor: '{}', os: '{}'", versionString, vendor, os);
+        return LocalRuntimeManager.getInstance().getSystemRuntime(versionString, vendor, os);
+    }
+
+    private Vendor resolveVendor(final Vendor vendorFromJnlp) {
+        return Optional.ofNullable(vendorFromJnlp)
+                .filter(v -> isVendorFromJnlpAllowed())
+                .orElseGet(() -> Vendor.fromStringOrAny(RuntimeManagerConfig.getVendor()));
     }
 
     private boolean isVendorFromJnlpAllowed() {
