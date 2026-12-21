@@ -41,9 +41,7 @@ This is a precautionary measure as we regularly update this bundled JRE, and we 
 
 ==== Which Java versions can be used to run my JNLP applications?
 
-Your JNLP applications can be run with a  long-term support (LTS) version of Java such as 8, 11, 17, or 21.
-We have not run any tests with higher versions of Java yet,
-but from the experience collected while adding support for Java 11, 17, 21 we do not expect any big obstacles.
+Your JNLP applications can be run with a  long-term support (LTS) version of Java such as 8, 11, 17, or 21. Your applications can also be run with the Java LTS version 25 provided you explicitly agree to run them without the safety provided by the security sandbox by setting the deployment property _deployment.security.java24plus.nosandbox=true_.
 
 OpenWebStart JVM Manager will download and manage JVMs as they are requested by an application.
 Currently, we provide access to long-term support (LTS) versions of JDKs from various vendors by our default download server.
