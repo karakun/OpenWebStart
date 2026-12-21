@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.ResourceBundle;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 class OwsJvmLauncherTest {
@@ -62,70 +61,6 @@ class OwsJvmLauncherTest {
         launcher.getJavaRuntime(file);
 
         //no 'than' part since the assertations happens in the dummy JavaRuntimeProvider
-    }
-
-    @Test
-    public void testJavaHomeIsUsedAsLastResort() throws Exception {
-        //given
-        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-7.jnlp"));
-        final AtomicInteger regularLookups = new AtomicInteger();
-        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
-            @Override
-            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
-                regularLookups.incrementAndGet();
-                return Optional.empty();
-            }
-
-            @Override
-            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
-                Assertions.assertTrue(regularLookups.get() > 0, "JAVA_HOME must only be checked after the regular lookup");
-                Assertions.assertEquals(VersionString.fromString("1.8*"), version);
-                Assertions.assertEquals(Vendor.fromStringOrAny("AnyVendor"), vendor);
-                return Optional.of(runtimeDummy);
-            }
-        };
-
-        //when
-        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
-
-        //than
-        Assertions.assertTrue(runtime.isPresent());
-    }
-
-    @Test
-    public void testJavaHomeIsNotCheckedIfRuntimeFound() throws Exception {
-        //given
-        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-1.jnlp"));
-        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
-            @Override
-            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
-                return Optional.of(runtimeDummy);
-            }
-
-            @Override
-            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
-                return Assertions.fail("JAVA_HOME must not be checked if a runtime was found");
-            }
-        };
-
-        //when
-        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
-
-        //than
-        Assertions.assertTrue(runtime.isPresent());
-    }
-
-    @Test
-    public void testNoRuntimeIfJavaHomeDoesNotMatch() throws Exception {
-        //given
-        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-1.jnlp"));
-        final JavaRuntimeProvider provider = (version, vendor, url, require32bit) -> Optional.empty();
-
-        //when
-        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
-
-        //than
-        Assertions.assertFalse(runtime.isPresent());
     }
 
     @Test

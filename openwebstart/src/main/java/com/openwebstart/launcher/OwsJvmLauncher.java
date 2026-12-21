@@ -135,21 +135,6 @@ public class OwsJvmLauncher implements JvmLauncher {
             }
         }
 
-        LOG.debug("No suitable runtime found for the JREs requested in the JNLP file. Checking JVM on PATH or in JAVA_HOME as last resort (if enabled).");
-        for (JREDesc jre : jres) {
-            final VersionString version = JvmVersionUtils.fromJnlp(jre.getVersion());
-            final Vendor vendor = Vendor.fromStringOrAny(jre.getVendor());
-            try {
-                final Optional<LocalJavaRuntime> javaRuntime = javaRuntimeProvider.getSystemJavaRuntime(version, vendor, jre.isRequire32Bit());
-                if (javaRuntime.isPresent()) {
-                    LOG.info("Using system JVM {} (PATH or JAVA_HOME) as no other suitable runtime was found", javaRuntime.get());
-                    return javaRuntime.map(r -> new RuntimeInfo(r, jre));
-                }
-            } catch (final Exception e) {
-                LOG.warn("Error while checking system JVM (PATH or JAVA_HOME) for version '" + version + "'", e);
-            }
-        }
-
         return Optional.empty();
     }
 
