@@ -37,6 +37,8 @@ class WindowsRuntimeFinder extends BaseRuntimeFinder {
     private static final String BELLSOFT_FOLDER_32 = PROGRAMS_32 + "BellSoft";
     private static final String BELLSOFT_FOLDER_64 = PROGRAM_64 + "BellSoft";
 
+    private static final String MICROSOFT_FOLDER_64 = PROGRAM_64 + "Microsoft";
+
     // This is based on the assumption that the windows installation and the cygwin installation left the
     // Windows' default user directory and the cygwin home directory pretty much to the defaults
     private static final String CYGWIN_HOME = "cygwin64" + File.separatorChar + "home";
@@ -54,6 +56,7 @@ class WindowsRuntimeFinder extends BaseRuntimeFinder {
                 ADOPT_FOLDER_32, ADOPT_FOLDER_64,
                 ZULU_FOLDER_32, ZULU_FOLDER_64,
                 BELLSOFT_FOLDER_32, BELLSOFT_FOLDER_64,
+                MICROSOFT_FOLDER_64,
                 SDK_MAN_FOLDER
         );
     }
