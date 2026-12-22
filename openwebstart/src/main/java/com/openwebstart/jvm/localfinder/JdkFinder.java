@@ -4,13 +4,13 @@ import com.openwebstart.func.Result;
 import com.openwebstart.func.ResultWithInput;
 import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
+import com.openwebstart.jvm.util.JavaExecutableFinder;
 import com.openwebstart.jvm.util.JavaRuntimePropertiesDetector;
 import net.adoptopenjdk.icedteaweb.Assert;
 import net.adoptopenjdk.icedteaweb.logging.Logger;
 import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 import net.sourceforge.jnlp.config.DeploymentConfiguration;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -65,16 +65,13 @@ public class JdkFinder {
         return Collections.emptyList();
     }
 
+    /**
+     * @return {@code true} if the given directory contains a java executable in its {@code bin} folder
+     * (see {@link JavaExecutableFinder#findJavaExecutableInFolder})
+     */
     public static boolean isJavaHome(final Path path, final BasicFileAttributes basicFileAttributes) {
-        if (!basicFileAttributes.isDirectory()) {
-            return false;
-        }
-
-        if (Files.isRegularFile(path.resolve("bin" + File.separatorChar + "java"))) {
-            return true;
-        }
-
-        return Files.isRegularFile(path.resolve("bin" + File.separatorChar + "java.exe"));
+        return basicFileAttributes.isDirectory()
+                && JavaExecutableFinder.findJavaExecutableInFolder(path.resolve("bin")).isPresent();
     }
 
     public static boolean isJavaHome(final Path path) {
