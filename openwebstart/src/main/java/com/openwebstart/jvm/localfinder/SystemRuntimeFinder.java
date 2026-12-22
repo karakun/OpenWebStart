@@ -58,6 +58,27 @@ public class SystemRuntimeFinder {
     }
 
     /**
+     * Returns the java homes of all JVM installations referenced by the environment, each JVM only once, in this order:
+     * <ol>
+     *     <li>the JVMs on the {@code PATH}, in the order of the {@code PATH} (see {@link #findOnPath()}),
+     *     so the JVM used when running {@code java} on the command line comes first</li>
+     *     <li>the JVM referenced by {@code JAVA_HOME} (see {@link #findInJavaHome()}),
+     *     unless it is the same JVM as one on the {@code PATH}</li>
+     * </ol>
+     */
+    public List<Path> findAll() {
+        final List<Path> javaHomes = new ArrayList<>(findOnPath());
+        findInJavaHome().ifPresent(javaHome -> {
+            if (javaHomes.stream().anyMatch(found -> isSameJvm(found, javaHome))) {
+                LOG.debug("Skipping '{}' from {} since it has already been found on {}", javaHome, JAVA_HOME_ENV, PATH_ENV);
+            } else {
+                javaHomes.add(javaHome);
+            }
+        });
+        return javaHomes;
+    }
+
+    /**
      * Returns the java homes of all java executables on the {@code PATH} which belong to a JVM installation, in the
      * order of the {@code PATH}. A JVM reachable via several {@code PATH} entries is only returned once.
      * <p>
@@ -68,7 +89,7 @@ public class SystemRuntimeFinder {
      * {@code /usr/bin/java} launcher stub on macOS, Scoop or Chocolatey). The JVM bundled with OWS is skipped as well.
      * Relative {@code PATH} entries are ignored since they depend on the working directory of OWS.
      */
-    public List<Path> findOnPath() {
+    private List<Path> findOnPath() {
         final Optional<String> pathValue = readEnv(PATH_ENV);
         if (!pathValue.isPresent()) {
             return Collections.emptyList();
@@ -112,7 +133,7 @@ public class SystemRuntimeFinder {
      * Returns the java home referenced by {@code JAVA_HOME} if it is a JVM installation other than the one bundled with OWS.
      * A relative {@code JAVA_HOME} is ignored since it depends on the working directory of OWS.
      */
-    public Optional<Path> findInJavaHome() {
+    private Optional<Path> findInJavaHome() {
         final Optional<String> javaHomeValue = readEnv(JAVA_HOME_ENV);
         if (!javaHomeValue.isPresent()) {
             return Optional.empty();

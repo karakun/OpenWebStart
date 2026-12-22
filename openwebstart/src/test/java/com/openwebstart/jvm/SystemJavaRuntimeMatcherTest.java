@@ -1,7 +1,6 @@
 package com.openwebstart.jvm;
 
 import com.openwebstart.config.OwsDefaultsProvider;
-import com.openwebstart.jvm.localfinder.SystemRuntimeFinder;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionId;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionString;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -33,13 +31,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class SystemJavaRuntimeFallbackTest {
+class SystemJavaRuntimeMatcherTest {
 
     private static final Path JDK_11 = Paths.get("jdks", "jdk-11").toAbsolutePath();
     private static final Path JDK_17 = Paths.get("jdks", "jdk-17").toAbsolutePath();
 
     private static final Function<Path, LocalJavaRuntime> DETECTOR = p -> LocalJavaRuntime.createPreInstalled(
             p.getFileName().toString().equals("jdk-17") ? "17.0.2" : "11.0.1", WIN64, "Eclipse Adoptium", p);
+
+    private static final SystemJavaRuntimeMatcher MATCHER = new SystemJavaRuntimeMatcher(DETECTOR, p -> false);
 
     @BeforeEach
     void init() {
@@ -80,12 +80,8 @@ class SystemJavaRuntimeFallbackTest {
 
     @Test
     void matchingRuntimeIsFound() {
-        //given
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(
-                () -> finder(emptyList(), JDK_11), DETECTOR, p -> false);
-
         //when
-        final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
 
         //than
         assertTrue(runtime.isPresent());
@@ -96,17 +92,17 @@ class SystemJavaRuntimeFallbackTest {
 
     @Test
     void versionDoesNotMatch() {
-        assertFalse(fallback(emptyList(), JDK_11).find(VersionString.fromString("1.8*"), ANY_VENDOR, WIN64).isPresent());
+        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("1.8*"), ANY_VENDOR, WIN64).isPresent());
     }
 
     @Test
     void vendorDoesNotMatch() {
-        assertFalse(fallback(emptyList(), JDK_11).find(VersionString.fromString("11+"), ORACLE, WIN64).isPresent());
+        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ORACLE, WIN64).isPresent());
     }
 
     @Test
     void osDoesNotMatch() {
-        assertFalse(fallback(emptyList(), JDK_11).find(VersionString.fromString("11+"), ANY_VENDOR, WIN64.getVariant32bit()).isPresent());
+        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64.getVariant32bit()).isPresent());
     }
 
     @Test
@@ -115,25 +111,25 @@ class SystemJavaRuntimeFallbackTest {
         RuntimeManagerConfig.setSupportedVersionRange(VersionString.fromString("17+"));
 
         //than
-        assertFalse(fallback(emptyList(), JDK_11).find(VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
+        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
     }
 
     @Test
     void detectionFails() {
         //given
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(emptyList(), JDK_11),
+        final SystemJavaRuntimeMatcher matcher = new SystemJavaRuntimeMatcher(
                 p -> {
                     throw new IllegalStateException("cannot read properties");
                 }, p -> false);
 
         //than
-        assertFalse(fallback.find(VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
+        assertFalse(matcher.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
     }
 
     @Test
-    void pathIsPreferredOverJavaHome() {
+    void firstMatchingCandidateIsUsed() {
         //when
-        final Optional<LocalJavaRuntime> runtime = fallback(singletonList(JDK_17), JDK_11).find(VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = MATCHER.find(asList(JDK_17, JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
 
         //than
         assertTrue(runtime.isPresent());
@@ -141,9 +137,9 @@ class SystemJavaRuntimeFallbackTest {
     }
 
     @Test
-    void javaHomeIsUsedIfPathDoesNotMatch() {
+    void laterCandidateIsUsedIfFirstDoesNotMatch() {
         //when
-        final Optional<LocalJavaRuntime> runtime = fallback(singletonList(JDK_17), JDK_11).find(VersionString.fromString("11*"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = MATCHER.find(asList(JDK_17, JDK_11), VersionString.fromString("11*"), ANY_VENDOR, WIN64);
 
         //than
         assertTrue(runtime.isPresent());
@@ -151,54 +147,17 @@ class SystemJavaRuntimeFallbackTest {
     }
 
     @Test
-    void javaHomeIsNotLookedAtIfPathMatches() {
-        //given
-        final AtomicBoolean javaHomeSearched = new AtomicBoolean(false);
-        final SystemRuntimeFinder finder = new SystemRuntimeFinder(Collections.emptyMap(), null) {
-            @Override
-            public List<Path> findOnPath() {
-                return singletonList(JDK_17);
-            }
-
-            @Override
-            public Optional<Path> findInJavaHome() {
-                javaHomeSearched.set(true);
-                return Optional.of(JDK_11);
-            }
-        };
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder, DETECTOR, p -> false);
-
-        //when
-        final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("17+"), ANY_VENDOR, WIN64);
-
-        //than
-        assertTrue(runtime.isPresent());
-        assertFalse(javaHomeSearched.get());
-    }
-
-    @Test
-    void laterJvmOnPathIsUsedIfFirstDoesNotMatch() {
-        //when
-        final Optional<LocalJavaRuntime> runtime = fallback(asList(JDK_17, JDK_11), null)
-                .find(VersionString.fromString("11*"), ANY_VENDOR, WIN64);
-
-        //than
-        assertTrue(runtime.isPresent());
-        assertEquals(JDK_11, runtime.get().getJavaHome());
-    }
-
-    @Test
-    void jvmsOnPathAreOnlyCheckedUntilTheFirstMatch() {
+    void candidatesAreOnlyCheckedUntilTheFirstMatch() {
         //given
         final AtomicInteger detectorCalls = new AtomicInteger();
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(asList(JDK_11, JDK_17), null),
+        final SystemJavaRuntimeMatcher matcher = new SystemJavaRuntimeMatcher(
                 p -> {
                     detectorCalls.incrementAndGet();
                     return DETECTOR.apply(p);
                 }, p -> false);
 
         //when
-        final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = matcher.find(asList(JDK_11, JDK_17), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
 
         //than
         assertTrue(runtime.isPresent());
@@ -207,17 +166,17 @@ class SystemJavaRuntimeFallbackTest {
     }
 
     @Test
-    void javaHomeSameAsLaterJvmOnPathIsNotCheckedAgain() {
+    void allCandidatesAreCheckedIfNoneMatches() {
         //given
         final AtomicInteger detectorCalls = new AtomicInteger();
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(asList(JDK_17, JDK_11), JDK_11),
+        final SystemJavaRuntimeMatcher matcher = new SystemJavaRuntimeMatcher(
                 p -> {
                     detectorCalls.incrementAndGet();
                     return DETECTOR.apply(p);
                 }, p -> false);
 
         //when
-        final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("1.8*"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = matcher.find(asList(JDK_17, JDK_11), VersionString.fromString("1.8*"), ANY_VENDOR, WIN64);
 
         //than
         assertFalse(runtime.isPresent());
@@ -225,35 +184,17 @@ class SystemJavaRuntimeFallbackTest {
     }
 
     @Test
-    void sameJvmInPathAndJavaHomeIsCheckedOnce() {
-        //given
-        final AtomicInteger detectorCalls = new AtomicInteger();
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(singletonList(JDK_11), JDK_11),
-                p -> {
-                    detectorCalls.incrementAndGet();
-                    return DETECTOR.apply(p);
-                }, p -> false);
-
-        //when
-        final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("1.8*"), ANY_VENDOR, WIN64);
-
-        //than
-        assertFalse(runtime.isPresent());
-        assertEquals(1, detectorCalls.get());
-    }
-
-    @Test
     void alreadyKnownRuntimeIsIgnored() {
         //given
         final AtomicBoolean detectorCalled = new AtomicBoolean(false);
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(singletonList(JDK_17), JDK_11),
+        final SystemJavaRuntimeMatcher matcher = new SystemJavaRuntimeMatcher(
                 p -> {
                     detectorCalled.set(true);
                     return DETECTOR.apply(p);
                 }, p -> true);
 
         //when
-        final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = matcher.find(asList(JDK_17, JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
 
         //than
         assertFalse(runtime.isPresent());
@@ -261,25 +202,7 @@ class SystemJavaRuntimeFallbackTest {
     }
 
     @Test
-    void nothingFound() {
-        assertFalse(fallback(emptyList(), null).find(VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
-    }
-
-    private static SystemJavaRuntimeFallback fallback(final List<Path> onPath, final Path inJavaHome) {
-        return new SystemJavaRuntimeFallback(() -> finder(onPath, inJavaHome), DETECTOR, p -> false);
-    }
-
-    private static SystemRuntimeFinder finder(final List<Path> onPath, final Path inJavaHome) {
-        return new SystemRuntimeFinder(Collections.emptyMap(), null) {
-            @Override
-            public List<Path> findOnPath() {
-                return onPath;
-            }
-
-            @Override
-            public Optional<Path> findInJavaHome() {
-                return Optional.ofNullable(inJavaHome);
-            }
-        };
+    void noCandidates() {
+        assertFalse(MATCHER.find(emptyList(), VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
     }
 }

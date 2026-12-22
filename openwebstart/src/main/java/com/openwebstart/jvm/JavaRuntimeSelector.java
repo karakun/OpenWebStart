@@ -1,6 +1,7 @@
 package com.openwebstart.jvm;
 
 import com.openwebstart.http.DownloadInputStream;
+import com.openwebstart.jvm.localfinder.SystemRuntimeFinder;
 import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import com.openwebstart.jvm.runtimes.RemoteJavaRuntime;
@@ -15,6 +16,8 @@ import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -31,21 +34,25 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
 
     private final Predicate<RemoteJavaRuntime> askForUpdateFunction;
 
-    private final SystemJavaRuntimeFallback systemJavaRuntimeFallback;
+    private final SystemRuntimeFinder systemRuntimeFinder;
+
+    private final SystemJavaRuntimeMatcher systemJavaRuntimeMatcher;
 
     JavaRuntimeSelector(
             BiConsumer<RemoteJavaRuntime, DownloadInputStream> downloadHandler,
             Predicate<RemoteJavaRuntime> askForUpdateFunction) {
-        this(downloadHandler, askForUpdateFunction, new SystemJavaRuntimeFallback());
+        this(downloadHandler, askForUpdateFunction, SystemRuntimeFinder.fromSystem(), new SystemJavaRuntimeMatcher());
     }
 
     JavaRuntimeSelector(
             BiConsumer<RemoteJavaRuntime, DownloadInputStream> downloadHandler,
             Predicate<RemoteJavaRuntime> askForUpdateFunction,
-            SystemJavaRuntimeFallback systemJavaRuntimeFallback) {
+            SystemRuntimeFinder systemRuntimeFinder,
+            SystemJavaRuntimeMatcher systemJavaRuntimeMatcher) {
         this.downloadHandler = downloadHandler;
         this.askForUpdateFunction = askForUpdateFunction;
-        this.systemJavaRuntimeFallback = Assert.requireNonNull(systemJavaRuntimeFallback, "systemJavaRuntimeFallback");
+        this.systemRuntimeFinder = Assert.requireNonNull(systemRuntimeFinder, "systemRuntimeFinder");
+        this.systemJavaRuntimeMatcher = Assert.requireNonNull(systemJavaRuntimeMatcher, "systemJavaRuntimeMatcher");
     }
 
     @Override
@@ -103,7 +110,8 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
         final OperationSystem os = getOperationSystem(require32bit);
 
         LOG.debug("Trying to find system JVM. Requested version: '{}', vendor: '{}', os: '{}'", versionString, vendor, os);
-        return systemJavaRuntimeFallback.find(versionString, vendor, os);
+        final List<Path> candidates = systemRuntimeFinder.findAll();
+        return systemJavaRuntimeMatcher.find(candidates, versionString, vendor, os);
     }
 
     private Vendor resolveVendor(final Vendor vendorFromJnlp) {
