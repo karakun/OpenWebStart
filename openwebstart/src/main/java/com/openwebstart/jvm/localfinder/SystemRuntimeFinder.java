@@ -102,7 +102,7 @@ public class SystemRuntimeFinder {
             }
             try {
                 final String unquote = unquote(entry);
-                LOG.debug("Looking for JVM in {} entry '{}'", PATH_ENV, unquote);
+
                 final Path folder = Paths.get(unquote);
                 if (!folder.isAbsolute()) {
                     LOG.debug("Ignoring relative {} entry '{}'", PATH_ENV, unquote);
