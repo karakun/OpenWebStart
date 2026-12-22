@@ -22,7 +22,6 @@ import static com.openwebstart.jvm.runtimes.Vendor.ANY_VENDOR;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class JavaRuntimeSelectorTest {
 
@@ -33,9 +32,7 @@ class JavaRuntimeSelectorTest {
 
     private static final String SYSTEM_JVM_VENDOR = "Eclipse Adoptium";
 
-    private static final SystemJavaRuntimeMatcher MATCHER = new SystemJavaRuntimeMatcher(
-            p -> LocalJavaRuntime.createPreInstalled("99.0.1", OperationSystem.getLocalSystem(), SYSTEM_JVM_VENDOR, p),
-            p -> false);
+    private static final SystemJavaRuntimeMatcher MATCHER = matcher(OperationSystem.getLocalSystem());
 
     @BeforeEach
     void init() {
@@ -95,14 +92,28 @@ class JavaRuntimeSelectorTest {
     @Test
     void systemJvmMustMatchArchitecture() {
         //given
-        assumeTrue(OperationSystem.getLocalSystem().getVariant32bit() != null, "no 32 bit variant of the local OS");
-        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, finder(new AtomicInteger()), MATCHER);
+        final OperationSystem localOs = OperationSystem.getLocalSystem();
+        final OperationSystem localOs32bit = localOs.getVariant32bit();
+        final JavaRuntimeSelector selectorWithLocalJvm = new JavaRuntimeSelector(null, null, finder(new AtomicInteger()), matcher(localOs));
+        final JavaRuntimeSelector selectorWith32bitJvm = new JavaRuntimeSelector(null, null, finder(new AtomicInteger()), matcher(localOs32bit));
 
         //when
-        final Optional<LocalJavaRuntime> runtime = selector.getSystemJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, true);
+        final Optional<LocalJavaRuntime> localJvm = selectorWithLocalJvm.getSystemJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, true);
+        final Optional<LocalJavaRuntime> jvm32bit = selectorWith32bitJvm.getSystemJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, true);
 
         //than
-        assertFalse(runtime.isPresent());
+        assertTrue(jvm32bit.isPresent());
+        // an OS without a 32 bit variant (e.g. macOS) is its own 32 bit variant, so its JVMs match a 32 bit request
+        assertEquals(localOs32bit == localOs, localJvm.isPresent());
+    }
+
+    /**
+     * @return a matcher detecting every candidate as a JVM for the given OS
+     */
+    private static SystemJavaRuntimeMatcher matcher(final OperationSystem os) {
+        return new SystemJavaRuntimeMatcher(
+                p -> LocalJavaRuntime.createPreInstalled("99.0.1", os, SYSTEM_JVM_VENDOR, p),
+                p -> false);
     }
 
     private static SystemRuntimeFinder finder(final AtomicInteger lookups) {

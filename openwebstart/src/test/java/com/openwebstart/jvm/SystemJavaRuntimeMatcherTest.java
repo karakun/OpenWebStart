@@ -1,11 +1,9 @@
 package com.openwebstart.jvm;
 
-import com.openwebstart.config.OwsDefaultsProvider;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionId;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionString;
 import net.sourceforge.jnlp.config.DeploymentConfiguration;
-import net.sourceforge.jnlp.config.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,17 +16,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
-import static com.openwebstart.config.OwsDefaultsProvider.SEARCH_JVM_ON_PATH_AND_JAVA_HOME;
 import static com.openwebstart.jvm.os.OperationSystem.WIN64;
 import static com.openwebstart.jvm.runtimes.Vendor.ANY_VENDOR;
 import static com.openwebstart.jvm.runtimes.Vendor.ORACLE;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SystemJavaRuntimeMatcherTest {
@@ -49,33 +44,6 @@ class SystemJavaRuntimeMatcherTest {
     @AfterEach
     void reset() {
         RuntimeManagerConfig.setConfiguration(null);
-    }
-
-    @Test
-    void searchOnPathAndJavaHomeIsDisabledByDefault() {
-        //when
-        final Setting setting = new OwsDefaultsProvider().getDefaults().stream()
-                .filter(s -> SEARCH_JVM_ON_PATH_AND_JAVA_HOME.equals(s.getName()))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError(SEARCH_JVM_ON_PATH_AND_JAVA_HOME + " has no default"));
-
-        //than
-        assertEquals("ows.jvm.manager.searchOnPathAndJavaHome", setting.getName());
-        assertEquals("false", setting.getDefaultValue());
-        assertDoesNotThrow(() -> setting.getValidator().validate("true"));
-        assertThrows(IllegalArgumentException.class, () -> setting.getValidator().validate("yes"));
-    }
-
-    @Test
-    void searchOnPathAndJavaHomeCanBeEnabled() {
-        //given
-        assertFalse(RuntimeManagerConfig.isSearchOnPathAndJavaHome());
-
-        //when
-        RuntimeManagerConfig.setSearchOnPathAndJavaHome(true);
-
-        //than
-        assertTrue(RuntimeManagerConfig.isSearchOnPathAndJavaHome());
     }
 
     @Test

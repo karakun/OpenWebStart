@@ -60,11 +60,12 @@ public class SystemRuntimeFinder {
     /**
      * Returns the java homes of all JVM installations referenced by the environment, each JVM only once, in this order:
      * <ol>
-     *     <li>the JVMs on the {@code PATH}, in the order of the {@code PATH} (see {@link #findOnPath()}),
+     *     <li>the JVMs of the {@code java} executables on the {@code PATH}, in the order of the {@code PATH},
      *     so the JVM used when running {@code java} on the command line comes first</li>
-     *     <li>the JVM referenced by {@code JAVA_HOME} (see {@link #findInJavaHome()}),
-     *     unless it is the same JVM as one on the {@code PATH}</li>
+     *     <li>the JVM referenced by {@code JAVA_HOME}, unless it is the same JVM as one on the {@code PATH}</li>
      * </ol>
+     * Only JVM installations are returned (a {@code bin} folder with a java executable and a {@code release} file).
+     * The JVM bundled with OWS is skipped, as are relative {@code PATH} entries and a relative {@code JAVA_HOME}.
      */
     public List<Path> findAll() {
         final List<Path> javaHomes = new ArrayList<>(findOnPath());
