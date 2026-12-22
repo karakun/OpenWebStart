@@ -99,7 +99,7 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
 
     /**
      * @return the best active runtime known to OWS or, if there is none and {@code ows.jvm.manager.searchOnPathAndJavaHome}
-     * is enabled, the JVM on the {@code PATH} or in {@code JAVA_HOME} if it matches
+     * is enabled, a matching JVM from the {@code PATH} or in {@code JAVA_HOME}
      */
     private Optional<LocalJavaRuntime> getBestLocalRuntime(final VersionString versionString, final Vendor vendor, final OperationSystem os) {
         final Optional<LocalJavaRuntime> knownRuntime = LocalRuntimeManager.getInstance().getBestActiveRuntime(versionString, vendor, os);

@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.openwebstart.jvm.os.OperationSystem.getOperationSystem;
+import static com.openwebstart.jvm.util.JavaHomeUtils.isInternalJvm;
 
 public class JdkFinder {
 
@@ -105,9 +106,5 @@ public class JdkFinder {
         } catch (final Exception e) {
             throw new IllegalStateException("Error while reading properties from JVM at '" + javaHome + "'", e);
         }
-    }
-
-    private static boolean isInternalJvm(final Path javaHome) {
-        return SystemRuntimeFinder.isSameJvm(SystemRuntimeFinder.internalJavaHome(), javaHome);
     }
 }

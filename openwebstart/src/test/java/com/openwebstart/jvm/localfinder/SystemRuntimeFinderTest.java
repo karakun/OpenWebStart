@@ -9,16 +9,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 import static com.openwebstart.jvm.localfinder.SystemRuntimeFinder.JAVA_HOME_ENV;
 import static com.openwebstart.jvm.localfinder.SystemRuntimeFinder.PATH_ENV;
+import static java.util.Arrays.asList;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class SystemRuntimeFinderTest {
@@ -26,7 +29,7 @@ class SystemRuntimeFinderTest {
     @Test
     void javaHome_found(@TempDir Path javaHome) throws Exception {
         //given
-        createJavaBinary(javaHome);
+        createJvm(javaHome);
 
         //when
         final Optional<Path> found = finder(null, javaHome.toString(), null).findInJavaHome();
@@ -38,7 +41,7 @@ class SystemRuntimeFinderTest {
     @Test
     void javaHome_quotedValue(@TempDir Path javaHome) throws Exception {
         //given
-        createJavaBinary(javaHome);
+        createJvm(javaHome);
 
         //when
         final Optional<Path> found = finder(null, " \"" + javaHome + "\" ", null).findInJavaHome();
@@ -56,6 +59,19 @@ class SystemRuntimeFinderTest {
     @Test
     void javaHome_noJvm(@TempDir Path javaHome) {
         assertFalse(finder(null, javaHome.toString(), null).findInJavaHome().isPresent());
+    }
+
+    @Test
+    void javaHome_withoutReleaseFileIsIgnored(@TempDir Path javaHome) throws Exception {
+        //given
+        // like JAVA_HOME=/usr on macOS: contains bin/java (the launcher stub) but is not a JVM installation
+        createJavaBinary(javaHome);
+
+        //when
+        final Optional<Path> found = finder(null, javaHome.toString(), null).findInJavaHome();
+
+        //than
+        assertFalse(found.isPresent());
     }
 
     @Test
@@ -77,24 +93,40 @@ class SystemRuntimeFinderTest {
         final String path = String.join(File.pathSeparator, "", "  ", "\"" + javaHome.resolve("bin") + "\"");
 
         //when
-        final Optional<Path> found = finder(path, null, null).findOnPath();
+        final List<Path> found = finder(path, null, null).findOnPath();
 
         //than
-        assertEquals(Optional.of(javaHome.toRealPath()), found);
+        assertEquals(singletonList(javaHome.toRealPath()), found);
     }
 
     @Test
-    void path_firstJvmWins(@TempDir Path tempDir) throws Exception {
+    void path_allJvmsAreFoundInOrderOfPath(@TempDir Path tempDir) throws Exception {
         //given
         final Path first = createJvm(tempDir.resolve("jdk-17"));
         final Path second = createJvm(tempDir.resolve("jdk-11"));
         final String path = String.join(File.pathSeparator, first.resolve("bin").toString(), second.resolve("bin").toString());
 
         //when
-        final Optional<Path> found = finder(path, null, null).findOnPath();
+        final List<Path> found = finder(path, null, null).findOnPath();
 
         //than
-        assertEquals(Optional.of(first.toRealPath()), found);
+        assertEquals(asList(first.toRealPath(), second.toRealPath()), found);
+    }
+
+    @Test
+    void path_jvmOnSeveralEntriesIsFoundOnce(@TempDir Path tempDir) throws Exception {
+        //given
+        final Path jvm = createJvm(tempDir.resolve("jdk-17"));
+        final Path other = createJvm(tempDir.resolve("jdk-11"));
+        final Path bin = jvm.resolve("bin");
+        final String path = String.join(File.pathSeparator, bin.toString(), other.resolve("bin").toString(),
+                bin.resolve("..").resolve("bin").toString());
+
+        //when
+        final List<Path> found = finder(path, null, null).findOnPath();
+
+        //than
+        assertEquals(asList(jvm.toRealPath(), other.toRealPath()), found);
     }
 
     @Test
@@ -111,16 +143,84 @@ class SystemRuntimeFinderTest {
         final String path = String.join(File.pathSeparator, launcherStub.resolve("bin").toString(), otherDir.toString(), jvm.resolve("bin").toString());
 
         //when
-        final Optional<Path> found = finder(path, null, null).findOnPath();
+        final List<Path> found = finder(path, null, null).findOnPath();
 
         //than
-        assertEquals(Optional.of(jvm.toRealPath()), found);
+        assertEquals(singletonList(jvm.toRealPath()), found);
+    }
+
+    @Test
+    void path_symlinkedJavaIsResolved(@TempDir Path tempDir) throws Exception {
+        assumeFalse(OsUtil.isWindows());
+        //given
+        // like /usr/bin/java -> /etc/alternatives/java -> /usr/lib/jvm/<jdk>/bin/java on Linux
+        final Path jvm = createJvm(tempDir.resolve("usr").resolve("lib").resolve("jvm").resolve("jdk-17"));
+        final Path alternatives = Files.createDirectories(tempDir.resolve("etc").resolve("alternatives"));
+        Files.createSymbolicLink(alternatives.resolve("java"), jvm.resolve("bin").resolve("java"));
+        final Path usrBin = Files.createDirectories(tempDir.resolve("usr").resolve("bin"));
+        Files.createSymbolicLink(usrBin.resolve("java"), alternatives.resolve("java"));
+
+        //when
+        final List<Path> found = finder(usrBin.toString(), null, null).findOnPath();
+
+        //than
+        assertEquals(singletonList(jvm.toRealPath()), found);
+    }
+
+    @Test
+    void path_symlinkedJavaInFolderNotNamedBinIsResolved(@TempDir Path tempDir) throws Exception {
+        assumeFalse(OsUtil.isWindows());
+        //given
+        // like the javapath folder of the Oracle installer on Windows
+        final Path jvm = createJvm(tempDir.resolve("jre"));
+        final Path javapath = Files.createDirectories(tempDir.resolve("javapath"));
+        Files.createSymbolicLink(javapath.resolve("java"), jvm.resolve("bin").resolve("java"));
+
+        //when
+        final List<Path> found = finder(javapath.toString(), null, null).findOnPath();
+
+        //than
+        assertEquals(singletonList(jvm.toRealPath()), found);
+    }
+
+    @Test
+    void path_relativeEntryIsIgnored(@TempDir Path tempDir) throws Exception {
+        //given
+        final Path relativeJvm = createJvm(tempDir.resolve("relative-jdk"));
+        final Path jvm = createJvm(tempDir.resolve("jdk-17"));
+        final Path workingDir = Paths.get("").toAbsolutePath();
+        assumeTrue(workingDir.getRoot().equals(tempDir.getRoot()), "relative path requires the same file system root");
+        final Path relativeBin = workingDir.relativize(relativeJvm.resolve("bin"));
+        assertTrue(Files.isDirectory(relativeBin), "relative entry must point to the JVM from the working directory");
+        final String path = String.join(File.pathSeparator, relativeBin.toString(), jvm.resolve("bin").toString());
+
+        //when
+        final List<Path> found = finder(path, null, null).findOnPath();
+
+        //than
+        assertEquals(singletonList(jvm.toRealPath()), found);
+    }
+
+    @Test
+    void javaHome_relativeIsIgnored(@TempDir Path tempDir) throws Exception {
+        //given
+        final Path jvm = createJvm(tempDir.resolve("jdk-17"));
+        final Path workingDir = Paths.get("").toAbsolutePath();
+        assumeTrue(workingDir.getRoot().equals(tempDir.getRoot()), "relative path requires the same file system root");
+        final Path relativeJavaHome = workingDir.relativize(jvm);
+        assertTrue(Files.isDirectory(relativeJavaHome), "relative JAVA_HOME must point to the JVM from the working directory");
+
+        //when
+        final Optional<Path> found = finder(null, relativeJavaHome.toString(), null).findInJavaHome();
+
+        //than
+        assertFalse(found.isPresent());
     }
 
     @Test
     void path_noJvm(@TempDir Path tempDir) {
-        assertFalse(finder(tempDir.toString(), null, null).findOnPath().isPresent());
-        assertFalse(finder(null, null, null).findOnPath().isPresent());
+        assertTrue(finder(tempDir.toString(), null, null).findOnPath().isEmpty());
+        assertTrue(finder(null, null, null).findOnPath().isEmpty());
     }
 
     @Test
@@ -132,10 +232,10 @@ class SystemRuntimeFinderTest {
         final String path = String.join(File.pathSeparator, bundledJvm.resolve("bin").toString(), jvm.resolve("bin").toString());
 
         //when
-        final Optional<Path> found = finder(path, null, bundledJvm).findOnPath();
+        final List<Path> found = finder(path, null, bundledJvm).findOnPath();
 
         //than
-        assertEquals(Optional.of(jvm.toRealPath()), found);
+        assertEquals(singletonList(jvm.toRealPath()), found);
     }
 
     @Test
@@ -147,10 +247,10 @@ class SystemRuntimeFinderTest {
         final String path = bundledJvm.resolve("bin").toString().toLowerCase(Locale.ROOT);
 
         //when
-        final Optional<Path> found = finder(path, null, bundledJvmOtherCase).findOnPath();
+        final List<Path> found = finder(path, null, bundledJvmOtherCase).findOnPath();
 
         //than
-        assertFalse(found.isPresent());
+        assertTrue(found.isEmpty());
     }
 
     @Test
@@ -165,12 +265,12 @@ class SystemRuntimeFinderTest {
         final SystemRuntimeFinder finder = new SystemRuntimeFinder(windowsEnv, null);
 
         //than
-        assertTrue(finder.findOnPath().isPresent());
+        assertFalse(finder.findOnPath().isEmpty());
         assertTrue(finder.findInJavaHome().isPresent());
     }
 
     @Test
-    void getEnv_matchesNameIgnoringCase() {
+    void readEnv_matchesNameIgnoringCase() {
         //given
         final Map<String, String> windowsEnv = new HashMap<>();
         windowsEnv.put("Path", "C:\\jdk\\bin");
@@ -179,24 +279,29 @@ class SystemRuntimeFinderTest {
         unixEnv.put("PATH", "/usr/bin");
         unixEnv.put("path", "other");
 
+        //when
+        final SystemRuntimeFinder windowsFinder = new SystemRuntimeFinder(windowsEnv, null);
+        final SystemRuntimeFinder unixFinder = new SystemRuntimeFinder(unixEnv, null);
+
         //than
-        assertEquals("C:\\jdk\\bin", SystemRuntimeFinder.getEnv(windowsEnv, PATH_ENV));
-        assertEquals("C:\\jdk", SystemRuntimeFinder.getEnv(windowsEnv, JAVA_HOME_ENV));
-        assertEquals("/usr/bin", SystemRuntimeFinder.getEnv(unixEnv, PATH_ENV));
-        assertNull(SystemRuntimeFinder.getEnv(unixEnv, JAVA_HOME_ENV));
+        assertEquals(Optional.of("C:\\jdk\\bin"), windowsFinder.readEnv(PATH_ENV));
+        assertEquals(Optional.of("C:\\jdk"), windowsFinder.readEnv(JAVA_HOME_ENV));
+        assertEquals(Optional.of("/usr/bin"), unixFinder.readEnv(PATH_ENV));
+        assertEquals(Optional.empty(), unixFinder.readEnv(JAVA_HOME_ENV));
     }
 
     @Test
-    void isSameJvm(@TempDir Path tempDir) throws Exception {
+    void readEnv_blankExactMatchDoesNotFallBackToOtherCase() {
         //given
-        final Path jvm = createJvm(tempDir.resolve("jdk"));
-        final Path other = createJvm(tempDir.resolve("other"));
+        final Map<String, String> env = new HashMap<>();
+        env.put("JAVA_HOME", "  ");
+        env.put("java_home", "/opt/jdk");
+
+        //when
+        final SystemRuntimeFinder finder = new SystemRuntimeFinder(env, null);
 
         //than
-        assertTrue(SystemRuntimeFinder.isSameJvm(jvm, jvm.resolve("bin").resolve("..")));
-        assertFalse(SystemRuntimeFinder.isSameJvm(jvm, other));
-        assertFalse(SystemRuntimeFinder.isSameJvm(jvm, null));
-        assertFalse(SystemRuntimeFinder.isSameJvm(null, jvm));
+        assertEquals(Optional.empty(), finder.readEnv(JAVA_HOME_ENV));
     }
 
     private static SystemRuntimeFinder finder(final String path, final String javaHome, final Path internalJavaHome) {

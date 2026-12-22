@@ -51,8 +51,8 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_CACHE_CLEANUP_ENABLED;
-import static com.openwebstart.jvm.localfinder.SystemRuntimeFinder.isSameJvm;
 import static com.openwebstart.jvm.runtimes.Vendor.ANY_VENDOR;
+import static com.openwebstart.jvm.util.JavaHomeUtils.isSameJvm;
 import static java.lang.Boolean.parseBoolean;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static net.sourceforge.jnlp.runtime.JNLPRuntime.getConfiguration;

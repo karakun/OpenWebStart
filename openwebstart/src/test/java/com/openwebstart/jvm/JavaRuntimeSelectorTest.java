@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 
 import static com.openwebstart.jvm.RuntimeUpdateStrategy.NO_REMOTE;
@@ -68,8 +69,8 @@ class JavaRuntimeSelectorTest {
     private static SystemJavaRuntimeFallback fallback(final boolean enabled) {
         final SystemRuntimeFinder finder = new SystemRuntimeFinder(Collections.emptyMap(), null) {
             @Override
-            public Optional<Path> findOnPath() {
-                return Optional.of(SYSTEM_JVM);
+            public List<Path> findOnPath() {
+                return Collections.singletonList(SYSTEM_JVM);
             }
 
             @Override

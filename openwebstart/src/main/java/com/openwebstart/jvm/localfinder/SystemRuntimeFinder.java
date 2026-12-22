@@ -1,10 +1,9 @@
 package com.openwebstart.jvm.localfinder;
 
-import net.adoptopenjdk.icedteaweb.JavaSystemProperties;
+import com.openwebstart.jvm.util.JavaExecutableFinder;
 import net.adoptopenjdk.icedteaweb.StringUtils;
 import net.adoptopenjdk.icedteaweb.logging.Logger;
 import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
-import net.adoptopenjdk.icedteaweb.os.OsUtil;
 
 import java.io.File;
 import java.io.IOException;
@@ -12,16 +11,20 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import static com.openwebstart.jvm.util.JavaHomeUtils.internalJavaHome;
+import static com.openwebstart.jvm.util.JavaHomeUtils.isSameJvm;
+
 /**
  * Finds the JVM installations referenced by the environment of the current process:
- * the JVM of the first {@code java} executable on the {@code PATH} and the JVM referenced by {@code JAVA_HOME}.
+ * the JVMs of the {@code java} executables on the {@code PATH} and the JVM referenced by {@code JAVA_HOME}.
  * <p>
  * Only the java homes are determined (no JVM process is started). The JVM bundled with OpenWebStart is ignored:
  * the OWS launcher puts it at the beginning of the {@code PATH}, it is however not meant to run applications.
@@ -34,7 +37,6 @@ public class SystemRuntimeFinder {
     public static final String PATH_ENV = "PATH";
 
     private static final String RELEASE_FILE = "release";
-    private static final String JAVA_EXECUTABLE = OsUtil.isWindows() ? "java.exe" : "java";
 
     private final Map<String, String> env;
     private final Path internalJavaHome;
@@ -56,135 +58,133 @@ public class SystemRuntimeFinder {
     }
 
     /**
-     * Returns the java home of the first java executable on the {@code PATH} which belongs to a JVM installation.
-     * Symbolic links are resolved (e.g. {@code /usr/bin/java} on Linux or the {@code javapath} folder of the Oracle
-     * installer on Windows). Executables which do not belong to a JVM installation (no {@code release} file in the
-     * java home, like the {@code /usr/bin/java} launcher stub on macOS) are skipped, as is the JVM bundled with OWS.
+     * Returns the java homes of all java executables on the {@code PATH} which belong to a JVM installation, in the
+     * order of the {@code PATH}. A JVM reachable via several {@code PATH} entries is only returned once.
+     * <p>
+     * The java executable is looked up first and its symbolic links are resolved (e.g. {@code /usr/bin/java} on Linux
+     * or the {@code javapath} folder of the Oracle installer on Windows). The java home is derived from the real
+     * location of the executable, not from the {@code PATH} entry. Executables which do not belong to a JVM
+     * installation are skipped, e.g. launcher stubs or shims which are real files rather than links (the
+     * {@code /usr/bin/java} launcher stub on macOS, Scoop or Chocolatey). The JVM bundled with OWS is skipped as well.
+     * Relative {@code PATH} entries are ignored since they depend on the working directory of OWS.
      */
-    public Optional<Path> findOnPath() {
-        LOG.info("Looking for JVM on {}", PATH_ENV);
-        final String pathValue = getEnv(env, PATH_ENV);
-        if (StringUtils.isBlank(pathValue)) {
-            LOG.info("{} is not set", PATH_ENV);
-            return Optional.empty();
+    public List<Path> findOnPath() {
+        final Optional<String> pathValue = readEnv(PATH_ENV);
+        if (!pathValue.isPresent()) {
+            return Collections.emptyList();
         }
-        for (final String entry : pathValue.split(Pattern.quote(File.pathSeparator))) {
+        final List<Path> javaHomes = new ArrayList<>();
+        for (final String entry : pathValue.get().split(Pattern.quote(File.pathSeparator))) {
             if (StringUtils.isBlank(entry)) {
                 continue;
             }
             try {
-                final Path java = Paths.get(unquote(entry)).resolve(JAVA_EXECUTABLE);
-                if (!isJavaExecutable(java)) {
+                final String unquote = unquote(entry);
+                LOG.debug("Looking for JVM in {} entry '{}'", PATH_ENV, unquote);
+                final Path folder = Paths.get(unquote);
+                if (!folder.isAbsolute()) {
+                    LOG.debug("Ignoring relative {} entry '{}'", PATH_ENV, unquote);
                     continue;
                 }
-                final Optional<Path> javaHome = javaHomeOfExecutable(java);
+                final Optional<Path> javaHome = JavaExecutableFinder.findJavaExecutableInFolder(folder)
+                        .flatMap(SystemRuntimeFinder::javaHomeOfExecutable)
+                        .flatMap(this::validJvmInstallation);
                 if (!javaHome.isPresent()) {
-                    LOG.info("Skipping '{}' on {} since it does not belong to a JVM installation", java, PATH_ENV);
-                } else if (isSameJvm(javaHome.get(), internalJavaHome)) {
-                    LOG.info("Skipping '{}' on {} since it is the JVM bundled with OpenWebStart", java, PATH_ENV);
+                    continue;
+                }
+                if (javaHomes.stream().anyMatch(found -> isSameJvm(found, javaHome.get()))) {
+                    LOG.info("Skipping '{}' since it has already been found on {}", javaHome.get(), PATH_ENV);
                 } else {
-                    LOG.info("Found JVM '{}' on {} (java executable '{}')", javaHome.get(), PATH_ENV, java);
-                    return javaHome;
+                    LOG.info("Found JVM '{}' on {}", javaHome.get(), PATH_ENV);
+                    javaHomes.add(javaHome.get());
                 }
             } catch (final InvalidPathException e) {
                 LOG.debug("Ignoring an invalid {} entry", PATH_ENV);
             }
         }
-        LOG.info("No JVM found on {}", PATH_ENV);
-        return Optional.empty();
+        if (javaHomes.isEmpty()) {
+            LOG.info("No JVM found on {}", PATH_ENV);
+        }
+        return javaHomes;
     }
 
     /**
-     * Returns the java home referenced by {@code JAVA_HOME} if it is a JVM installation other than the one bundled
-     * with OWS.
+     * Returns the java home referenced by {@code JAVA_HOME} if it is a JVM installation other than the one bundled with OWS.
+     * A relative {@code JAVA_HOME} is ignored since it depends on the working directory of OWS.
      */
     public Optional<Path> findInJavaHome() {
-        LOG.info("Looking for JVM in {}", JAVA_HOME_ENV);
-        final String javaHomeValue = getEnv(env, JAVA_HOME_ENV);
-        if (StringUtils.isBlank(javaHomeValue)) {
-            LOG.info("{} is not set", JAVA_HOME_ENV);
+        final Optional<String> javaHomeValue = readEnv(JAVA_HOME_ENV);
+        if (!javaHomeValue.isPresent()) {
             return Optional.empty();
         }
-        final String value = unquote(javaHomeValue);
+        final String value = unquote(javaHomeValue.get());
+        LOG.info("Looking for JVM in {} = {}", JAVA_HOME_ENV, value);
         try {
-            final Path path = Paths.get(value).toAbsolutePath().normalize();
-            if (!JdkFinder.isJavaHome(path)) {
-                LOG.info("{} '{}' does not point to a JVM", JAVA_HOME_ENV, value);
+            final Path path = Paths.get(value);
+            if (!path.isAbsolute()) {
+                LOG.info("Ignoring relative {} '{}'", JAVA_HOME_ENV, value);
                 return Optional.empty();
             }
-            if (isSameJvm(path, internalJavaHome)) {
-                LOG.info("Ignoring {} '{}' since it is the JVM bundled with OpenWebStart", JAVA_HOME_ENV, value);
-                return Optional.empty();
-            }
-            LOG.info("Found JVM '{}' in {}", path, JAVA_HOME_ENV);
-            return Optional.of(path);
+            final Optional<Path> javaHome = validJvmInstallation(path.normalize());
+            javaHome.ifPresent(home -> LOG.info("Found JVM '{}' in {}", home, JAVA_HOME_ENV));
+            return javaHome;
         } catch (final InvalidPathException e) {
             LOG.info("{} '{}' is not a valid path: {}", JAVA_HOME_ENV, value, e.getMessage());
             return Optional.empty();
         }
     }
 
+    /**
+     * Returns the value of an environment variable, or empty if it is not set or blank. The name of an environment
+     * variable differs between operating systems (e.g. {@code Path} on Windows, {@code PATH} on Linux and macOS),
+     * hence the name is matched ignoring the case if there is no exact match.
+     */
+    Optional<String> readEnv(final String name) {
+        final String exactMatch = env.get(name);
+        final Optional<String> value;
+        if (exactMatch != null) {
+            value = Optional.of(exactMatch)
+                    .filter(StringUtils::isNotBlank);
+        } else {
+            value = env.entrySet().stream()
+                    .filter(e -> name.equalsIgnoreCase(e.getKey()))
+                    .findFirst()
+                    .map(Map.Entry::getValue)
+                    .filter(StringUtils::isNotBlank);
+        }
+        if (!value.isPresent()) {
+            LOG.info("{} is not set", name);
+        }
+        return value;
+    }
+
+    private Optional<Path> validJvmInstallation(final Path javaHome) {
+        if (!JdkFinder.isJavaHome(javaHome)) {
+            LOG.info("Skipping '{}' since it is not a Java home", javaHome);
+            return Optional.empty();
+        } else if (!Files.isRegularFile(javaHome.resolve(RELEASE_FILE))) {
+            // a release file rules out folders which merely contain bin/java, like /usr on macOS (launcher stub)
+            LOG.info("Skipping '{}' since it is missing the release file", javaHome);
+            return Optional.empty();
+        } else if (isSameJvm(javaHome, internalJavaHome)) {
+            LOG.info("Skipping '{}' since it is the JVM bundled with OpenWebStart", javaHome);
+            return Optional.empty();
+        }
+        return Optional.of(javaHome);
+    }
+
     private static Optional<Path> javaHomeOfExecutable(final Path java) {
         try {
             final Path bin = java.toRealPath().getParent();
             if (bin == null || bin.getParent() == null || !"bin".equalsIgnoreCase(String.valueOf(bin.getFileName()))) {
+                LOG.debug("Skipping '{}' on {} since it is not located in a bin folder", java, PATH_ENV);
                 return Optional.empty();
             }
-            final Path javaHome = bin.getParent().toAbsolutePath().normalize();
-            if (JdkFinder.isJavaHome(javaHome) && Files.isRegularFile(javaHome.resolve(RELEASE_FILE))) {
-                return Optional.of(javaHome);
-            }
+            return Optional.of(bin.getParent());
         } catch (final IOException e) {
             LOG.debug("Cannot resolve '{}': {}", java, e.getMessage());
+            return Optional.empty();
         }
-        return Optional.empty();
-    }
-
-    private static boolean isJavaExecutable(final Path java) {
-        return Files.isRegularFile(java) && (OsUtil.isWindows() || Files.isExecutable(java));
-    }
-
-    /**
-     * Compares two java homes. {@link Files#isSameFile} also handles different spellings of the same directory,
-     * e.g. different case on Windows ({@code c:\openwebstart\jre} vs. {@code C:\OpenWebStart\jre}) or symbolic links.
-     */
-    public static boolean isSameJvm(final Path javaHome, final Path otherJavaHome) {
-        if (javaHome == null || otherJavaHome == null) {
-            return false;
-        }
-        try {
-            return Files.isSameFile(javaHome, otherJavaHome);
-        } catch (final IOException | SecurityException e) {
-            final Path first = javaHome.toAbsolutePath().normalize();
-            final Path second = otherJavaHome.toAbsolutePath().normalize();
-            return OsUtil.isWindows() ? first.toString().equalsIgnoreCase(second.toString()) : first.equals(second);
-        }
-    }
-
-    static Path internalJavaHome() {
-        try {
-            final String javaHome = JavaSystemProperties.getJavaHome();
-            return StringUtils.isBlank(javaHome) ? null : Paths.get(javaHome);
-        } catch (final InvalidPathException e) {
-            return null;
-        }
-    }
-
-    /**
-     * Returns the value of an environment variable. The name of an environment variable differs between operating
-     * systems (e.g. {@code Path} on Windows, {@code PATH} on Linux and macOS), hence the name is matched ignoring the
-     * case if there is no exact match.
-     */
-    static String getEnv(final Map<String, String> env, final String name) {
-        final String value = env.get(name);
-        if (value != null) {
-            return value;
-        }
-        return env.entrySet().stream()
-                .filter(e -> e.getKey() != null && e.getKey().toUpperCase(Locale.ROOT).equals(name.toUpperCase(Locale.ROOT)))
-                .map(Map.Entry::getValue)
-                .findFirst()
-                .orElse(null);
     }
 
     // on Windows values are sometimes surrounded by quotes
