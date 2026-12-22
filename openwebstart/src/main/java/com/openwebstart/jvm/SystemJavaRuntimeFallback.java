@@ -87,7 +87,7 @@ class SystemJavaRuntimeFallback {
 
         final Optional<Path> fromJavaHome = systemFinder.findInJavaHome();
         if (fromJavaHome.isPresent() && fromPath.stream().anyMatch(javaHome -> isSameJvm(javaHome, fromJavaHome.get()))) {
-            LOG.info("JVM '{}' has already been checked", fromJavaHome.get());
+            LOG.debug("JVM '{}' has already been checked", fromJavaHome.get());
         } else {
             final Optional<LocalJavaRuntime> javaHomeRuntime = fromJavaHome
                     .flatMap(javaHome -> check(javaHome, versionString, vendor, os));

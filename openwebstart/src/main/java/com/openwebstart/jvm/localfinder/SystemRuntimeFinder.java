@@ -93,7 +93,7 @@ public class SystemRuntimeFinder {
                     continue;
                 }
                 if (javaHomes.stream().anyMatch(found -> isSameJvm(found, javaHome.get()))) {
-                    LOG.info("Skipping '{}' since it has already been found on {}", javaHome.get(), PATH_ENV);
+                    LOG.debug("Skipping '{}' since it has already been found on {}", javaHome.get(), PATH_ENV);
                 } else {
                     LOG.info("Found JVM '{}' on {}", javaHome.get(), PATH_ENV);
                     javaHomes.add(javaHome.get());
@@ -118,7 +118,7 @@ public class SystemRuntimeFinder {
             return Optional.empty();
         }
         final String value = unquote(javaHomeValue.get());
-        LOG.info("Looking for JVM in {} = {}", JAVA_HOME_ENV, value);
+        LOG.debug("Looking for JVM in {} = {}", JAVA_HOME_ENV, value);
         try {
             final Path path = Paths.get(value);
             if (!path.isAbsolute()) {
@@ -153,7 +153,7 @@ public class SystemRuntimeFinder {
                     .filter(StringUtils::isNotBlank);
         }
         if (!value.isPresent()) {
-            LOG.info("{} is not set", name);
+            LOG.debug("{} is not set", name);
         }
         return value;
     }
@@ -164,10 +164,10 @@ public class SystemRuntimeFinder {
             return Optional.empty();
         } else if (!Files.isRegularFile(javaHome.resolve(RELEASE_FILE))) {
             // a release file rules out folders which merely contain bin/java, like /usr on macOS (launcher stub)
-            LOG.info("Skipping '{}' since it is missing the release file", javaHome);
+            LOG.debug("Skipping '{}' since it is missing the release file", javaHome);
             return Optional.empty();
         } else if (isSameJvm(javaHome, internalJavaHome)) {
-            LOG.info("Skipping '{}' since it is the JVM bundled with OpenWebStart", javaHome);
+            LOG.debug("Skipping '{}' since it is the JVM bundled with OpenWebStart", javaHome);
             return Optional.empty();
         }
         return Optional.of(javaHome);

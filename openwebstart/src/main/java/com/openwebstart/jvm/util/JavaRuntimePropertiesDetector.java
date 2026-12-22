@@ -50,7 +50,7 @@ public final class JavaRuntimePropertiesDetector {
     }
 
     public static JavaRuntimeProperties getProperties(Path javaHome) throws IllegalStateException {
-        LOG.info("Trying to get definition of local JVM at '{}'", javaHome);
+        LOG.debug("Trying to get definition of local JVM at '{}'", javaHome);
         final String java = JavaExecutableFinder.findJavaExecutable(javaHome);
 
         final Result<JavaRuntimeProperties> fromShowSettings = fetchRuntimeProperties(java, JavaRuntimePropertiesDetector::showSettings);
