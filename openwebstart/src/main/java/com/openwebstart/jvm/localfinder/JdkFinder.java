@@ -4,26 +4,24 @@ import com.openwebstart.func.Result;
 import com.openwebstart.func.ResultWithInput;
 import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
+import com.openwebstart.jvm.util.JavaExecutableFinder;
 import com.openwebstart.jvm.util.JavaRuntimePropertiesDetector;
 import net.adoptopenjdk.icedteaweb.Assert;
-import net.adoptopenjdk.icedteaweb.JavaSystemProperties;
 import net.adoptopenjdk.icedteaweb.logging.Logger;
 import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 import net.sourceforge.jnlp.config.DeploymentConfiguration;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.openwebstart.jvm.os.OperationSystem.getOperationSystem;
+import static com.openwebstart.jvm.util.JavaHomeUtils.isInternalJvm;
 
 public class JdkFinder {
 
@@ -67,19 +65,30 @@ public class JdkFinder {
         return Collections.emptyList();
     }
 
+    /**
+     * @return {@code true} if the given directory contains a java executable in its {@code bin} folder
+     * (see {@link JavaExecutableFinder#findJavaExecutableInFolder})
+     */
     public static boolean isJavaHome(final Path path, final BasicFileAttributes basicFileAttributes) {
-        if (!basicFileAttributes.isDirectory()) {
-            return false;
-        }
-
-        if (Files.isRegularFile(path.resolve("bin" + File.separatorChar + "java"))) {
-            return true;
-        }
-
-        return Files.isRegularFile(path.resolve("bin" + File.separatorChar + "java.exe"));
+        return basicFileAttributes.isDirectory()
+                && JavaExecutableFinder.findJavaExecutableInFolder(path.resolve("bin")).isPresent();
     }
 
-    private static LocalJavaRuntime getLocalJavaRuntime(final Path javaHome) {
+    public static boolean isJavaHome(final Path path) {
+        try {
+            return isJavaHome(path, Files.readAttributes(path, BasicFileAttributes.class));
+        } catch (final IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Determines the runtime located at the given java home by executing its java binary.
+     *
+     * @throws IllegalArgumentException if the java home is the internal JVM of OpenWebStart
+     * @throws IllegalStateException    if the properties of the JVM cannot be read
+     */
+    public static LocalJavaRuntime getLocalJavaRuntime(final Path javaHome) {
         Assert.requireNonNull(javaHome, "javaHome");
         if (isInternalJvm(javaHome)) {
             LOG.info("JVM '{}' won't be used since it is the internal OpenWebStart JVM", javaHome);
@@ -94,9 +103,5 @@ public class JdkFinder {
         } catch (final Exception e) {
             throw new IllegalStateException("Error while reading properties from JVM at '" + javaHome + "'", e);
         }
-    }
-
-    private static boolean isInternalJvm(final Path javaHome) {
-        return Objects.equals(Paths.get(JavaSystemProperties.getJavaHome()), javaHome);
     }
 }

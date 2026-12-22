@@ -1,6 +1,7 @@
 package com.openwebstart.jvm;
 
 import com.openwebstart.http.DownloadInputStream;
+import com.openwebstart.jvm.localfinder.SystemRuntimeFinder;
 import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import com.openwebstart.jvm.runtimes.RemoteJavaRuntime;
@@ -15,6 +16,8 @@ import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -31,11 +34,25 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
 
     private final Predicate<RemoteJavaRuntime> askForUpdateFunction;
 
+    private final SystemRuntimeFinder systemRuntimeFinder;
+
+    private final SystemJavaRuntimeMatcher systemJavaRuntimeMatcher;
+
     JavaRuntimeSelector(
             BiConsumer<RemoteJavaRuntime, DownloadInputStream> downloadHandler,
             Predicate<RemoteJavaRuntime> askForUpdateFunction) {
+        this(downloadHandler, askForUpdateFunction, SystemRuntimeFinder.fromSystem(), new SystemJavaRuntimeMatcher());
+    }
+
+    JavaRuntimeSelector(
+            BiConsumer<RemoteJavaRuntime, DownloadInputStream> downloadHandler,
+            Predicate<RemoteJavaRuntime> askForUpdateFunction,
+            SystemRuntimeFinder systemRuntimeFinder,
+            SystemJavaRuntimeMatcher systemJavaRuntimeMatcher) {
         this.downloadHandler = downloadHandler;
         this.askForUpdateFunction = askForUpdateFunction;
+        this.systemRuntimeFinder = Assert.requireNonNull(systemRuntimeFinder, "systemRuntimeFinder");
+        this.systemJavaRuntimeMatcher = Assert.requireNonNull(systemJavaRuntimeMatcher, "systemJavaRuntimeMatcher");
     }
 
     @Override
@@ -45,9 +62,7 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
         LOG.debug("requested: JRE with version string '{}' and vendor '{}', require 32 bit = {}, from {}", versionString, vendorFromJnlp, require32bit, serverEndpointFromJnlp);
 
         final RuntimeUpdateStrategy updateStrategy = RuntimeManagerConfig.getStrategy();
-        final Vendor vendor = Optional.ofNullable(vendorFromJnlp)
-                .filter(v -> isVendorFromJnlpAllowed())
-                .orElseGet(() -> Vendor.fromStringOrAny(RuntimeManagerConfig.getVendor()));
+        final Vendor vendor = resolveVendor(vendorFromJnlp);
 
         final OperationSystem os = getOperationSystem(require32bit);
 
@@ -85,6 +100,24 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
             LOG.debug("Newer runtime {} installed", installedRuntime.get());
             return installedRuntime;
         }
+    }
+
+    @Override
+    public Optional<LocalJavaRuntime> getSystemJavaRuntime(final VersionString versionString, final Vendor vendorFromJnlp, final boolean require32bit) {
+        Assert.requireNonNull(versionString, "versionString");
+
+        final Vendor vendor = resolveVendor(vendorFromJnlp);
+        final OperationSystem os = getOperationSystem(require32bit);
+
+        LOG.debug("Trying to find system JVM. Requested version: '{}', vendor: '{}', os: '{}'", versionString, vendor, os);
+        final List<Path> candidates = systemRuntimeFinder.findAll();
+        return systemJavaRuntimeMatcher.find(candidates, versionString, vendor, os);
+    }
+
+    private Vendor resolveVendor(final Vendor vendorFromJnlp) {
+        return Optional.ofNullable(vendorFromJnlp)
+                .filter(v -> isVendorFromJnlpAllowed())
+                .orElseGet(() -> Vendor.fromStringOrAny(RuntimeManagerConfig.getVendor()));
     }
 
     private boolean isVendorFromJnlpAllowed() {

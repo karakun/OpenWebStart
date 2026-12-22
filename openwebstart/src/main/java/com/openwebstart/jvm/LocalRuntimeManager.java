@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
 
 import static com.openwebstart.config.OwsDefaultsProvider.JVM_CACHE_CLEANUP_ENABLED;
 import static com.openwebstart.jvm.runtimes.Vendor.ANY_VENDOR;
+import static com.openwebstart.jvm.util.JavaHomeUtils.isSameJvm;
 import static java.lang.Boolean.parseBoolean;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static net.sourceforge.jnlp.runtime.JNLPRuntime.getConfiguration;
@@ -477,11 +478,25 @@ public final class LocalRuntimeManager {
 
         return runtimes.stream()
                 .filter(r -> r.isActive() == active)
-                .filter(r -> Objects.equals(vendor, ANY_VENDOR) || Objects.equals(vendor, r.getVendor()))
-                .filter(r -> versionString.contains(r.getVersion()))
-                .filter(r -> Optional.ofNullable(RuntimeManagerConfig.getSupportedVersionRange()).map(v -> v.contains(r.getVersion())).orElse(true))
-                .filter(r -> operationSystem == r.getOperationSystem())
+                .filter(r -> matches(r, versionString, vendor, operationSystem))
                 .max(new RuntimeVersionComparator(versionString));
+    }
+
+    /**
+     * @return true if the runtime matches the requested version, vendor and os and is in the supported version range
+     */
+    static boolean matches(LocalJavaRuntime runtime, VersionString versionString, Vendor vendor, OperationSystem operationSystem) {
+        return (Objects.equals(vendor, ANY_VENDOR) || Objects.equals(vendor, runtime.getVendor()))
+                && versionString.contains(runtime.getVersion())
+                && Optional.ofNullable(RuntimeManagerConfig.getSupportedVersionRange()).map(v -> v.contains(runtime.getVersion())).orElse(true)
+                && operationSystem == runtime.getOperationSystem();
+    }
+
+    /**
+     * @return true if the given java home is the java home of a runtime known to OWS (active or deactivated)
+     */
+    boolean isKnownJavaHome(final Path javaHome) {
+        return runtimes.stream().anyMatch(r -> isSameJvm(r.getJavaHome(), javaHome));
     }
 
     boolean hasManagedRuntime(final VersionId versionId, final Vendor vendor, final OperationSystem os) {

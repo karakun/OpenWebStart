@@ -194,4 +194,14 @@ public class LocalRuntimeManagerTest {
         //than
         assertFalse(runtime.isPresent());
     }
+
+    @Test
+    public void isKnownJavaHome() {
+        //given
+        final LocalJavaRuntime knownRuntime = LocalRuntimeManager.getInstance().getAll().get(0);
+
+        //than
+        assertTrue(LocalRuntimeManager.getInstance().isKnownJavaHome(knownRuntime.getJavaHome()));
+        assertFalse(LocalRuntimeManager.getInstance().isKnownJavaHome(knownRuntime.getJavaHome().resolve("other")));
+    }
 }

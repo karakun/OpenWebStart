@@ -1,39 +1,48 @@
 package com.openwebstart.jvm.util;
 
-import java.io.IOException;
+import net.adoptopenjdk.icedteaweb.os.OsUtil;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
- * Algorithm to find the java executable within a java home.
+ * Algorithm to find the java executable within a java home or a folder (e.g. an entry of the {@code PATH}).
  */
 public class JavaExecutableFinder {
 
-    public static String findJavaExecutable(Path javaHome) {
-        try {
-            final Path binFolder = javaHome.resolve("bin");
-            final List<String> possibleJavaExecutables = Files.find(binFolder, 1, (path, basicFileAttributes) -> isJavaExecutable(path))
-                    .filter(Files::isRegularFile)
-                    .filter(Files::isExecutable)
-                    .map(Path::toAbsolutePath)
-                    .map(Path::normalize)
-                    .map(Path::toString)
-                    .collect(Collectors.toList());
+    private static final String JAVA = "java";
+    private static final String JAVA_EXE = "java.exe";
+    private static final String OS_SPECIFIC_JAVA = OsUtil.isWindows() ? JAVA_EXE : JAVA;
+    private static final String OTHER_JAVA = OsUtil.isWindows() ? JAVA : JAVA_EXE;
 
-            if (possibleJavaExecutables.size() == 1) {
-                return possibleJavaExecutables.get(0);
-            }
-
-            throw new IllegalStateException("found " + possibleJavaExecutables.size() + " java executables in " + javaHome);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+    /**
+     * Returns the java executable in the {@code bin} folder of the given java home.
+     *
+     * @throws IllegalStateException if the {@code bin} folder contains no java executable
+     */
+    public static String findJavaExecutable(final Path javaHome) {
+        final Path bin = javaHome.resolve("bin");
+        return findJavaExecutableInFolder(bin)
+                .orElseThrow(() -> new IllegalStateException("no java executable found in " + bin))
+                .toString();
     }
 
-    private static boolean isJavaExecutable(Path path) {
-        final String fileName = path.getFileName().toString();
-        return fileName.equalsIgnoreCase("java") || fileName.equalsIgnoreCase("java.exe");
+    /**
+     * Returns the java executable located directly in the given folder (e.g. an entry of the {@code PATH}),
+     * or empty if there is none. Never throws.
+     * <p>
+     * A java executable is a regular, executable file named {@code java} or {@code java.exe}. If a folder contains
+     * both, the one of the current operating system is returned.
+     */
+    public static Optional<Path> findJavaExecutableInFolder(final Path folder) {
+        return Stream.of(OS_SPECIFIC_JAVA, OTHER_JAVA)
+                .map(folder::resolve)
+                .filter(Files::isRegularFile)
+                .filter(Files::isExecutable)
+                .map(Path::toAbsolutePath)
+                .map(Path::normalize)
+                .findFirst();
     }
 }
