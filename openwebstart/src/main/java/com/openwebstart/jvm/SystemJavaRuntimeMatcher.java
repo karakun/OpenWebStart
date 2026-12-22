@@ -10,7 +10,9 @@ import net.adoptopenjdk.icedteaweb.logging.Logger;
 import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -20,7 +22,9 @@ import java.util.function.Predicate;
  * matches a requested version, vendor and operating system, including the supported version range from the configuration.
  * <p>
  * The candidates are checked in the given order, stopping at the first match. Each checked candidate is started to
- * determine its version, vendor and operating system.
+ * determine its version, vendor and operating system. The result of this detection (including a failure) is cached
+ * for the lifetime of the instance, so a JVM is started at most once even if it is checked for several requests.
+ * An instance is meant to be used for a single launch and is not thread safe.
  * <p>
  * JVMs already known to OWS (active or deactivated) are skipped. The returned runtime is not added to the runtimes
  * managed by OWS.
@@ -31,6 +35,9 @@ class SystemJavaRuntimeMatcher {
 
     private final Function<Path, LocalJavaRuntime> runtimeDetector;
     private final Predicate<Path> knownJavaHome;
+
+    // detected runtime per java home, empty if the detection failed
+    private final Map<Path, Optional<LocalJavaRuntime>> detectedRuntimes = new HashMap<>();
 
     SystemJavaRuntimeMatcher() {
         this(JdkFinder::getLocalJavaRuntime, LocalRuntimeManager.getInstance()::isKnownJavaHome);
@@ -78,18 +85,32 @@ class SystemJavaRuntimeMatcher {
             return Optional.empty();
         }
 
-        try {
-            final LocalJavaRuntime runtime = runtimeDetector.apply(javaHome);
+        final Optional<LocalJavaRuntime> runtimeCandidate = detect(javaHome);
+        if (runtimeCandidate.isPresent()) {
+            final LocalJavaRuntime runtime = runtimeCandidate.get();
             if (LocalRuntimeManager.matches(runtime, versionString, vendor, os)) {
                 LOG.info("JVM '{}' ({}) matches requested version '{}', vendor '{}' and os '{}'",
                         javaHome, runtime, versionString, vendor, os);
-                return Optional.of(runtime);
+                return runtimeCandidate;
             }
             logNotMatched(javaHome, runtime, versionString, vendor, os);
-        } catch (final Exception e) {
-            LOG.warn("Cannot use JVM '{}': {}", javaHome, e.getMessage());
         }
         return Optional.empty();
+    }
+
+    /**
+     * @return the runtime at the given java home, empty if it cannot be determined; the JVM is only started on the
+     * first call for a java home
+     */
+    private Optional<LocalJavaRuntime> detect(final Path javaHome) {
+        return detectedRuntimes.computeIfAbsent(javaHome, home -> {
+            try {
+                return Optional.of(runtimeDetector.apply(home));
+            } catch (final Exception e) {
+                LOG.warn("Cannot use JVM '{}': {}", home, e.getMessage());
+                return Optional.empty();
+            }
+        });
     }
 
     private static void logNotMatched(final Path javaHome, final LocalJavaRuntime runtime, final VersionString versionString,

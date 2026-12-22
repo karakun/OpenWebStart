@@ -32,7 +32,7 @@ class JavaRuntimeSelectorTest {
 
     private static final String SYSTEM_JVM_VENDOR = "Eclipse Adoptium";
 
-    private static final SystemJavaRuntimeMatcher MATCHER = matcher(OperationSystem.getLocalSystem());
+    private final SystemJavaRuntimeMatcher defaultMatcher = matcher(OperationSystem.getLocalSystem());
 
     @BeforeEach
     void init() {
@@ -51,7 +51,7 @@ class JavaRuntimeSelectorTest {
     void regularLookupDoesNotUseSystemJvm() {
         //given
         final AtomicInteger systemLookups = new AtomicInteger();
-        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, finder(systemLookups), MATCHER);
+        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, finder(systemLookups), defaultMatcher);
 
         //when
         final Optional<LocalJavaRuntime> runtime = selector.getJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, null, false);
@@ -64,7 +64,7 @@ class JavaRuntimeSelectorTest {
     @Test
     void systemJvmIsFound() {
         //given
-        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, finder(new AtomicInteger()), MATCHER);
+        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, finder(new AtomicInteger()), defaultMatcher);
 
         //when
         final Optional<LocalJavaRuntime> runtime = selector.getSystemJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, false);
@@ -78,7 +78,7 @@ class JavaRuntimeSelectorTest {
     void systemJvmMustMatchVendorFromJnlp() {
         //given
         RuntimeManagerConfig.setVendorFromJnlpAllowed(true);
-        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, finder(new AtomicInteger()), MATCHER);
+        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, finder(new AtomicInteger()), defaultMatcher);
 
         //when
         final Optional<LocalJavaRuntime> otherVendor = selector.getSystemJavaRuntime(UNKNOWN_VERSION, Vendor.fromString("Karakun"), false);

@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -34,7 +36,7 @@ class SystemJavaRuntimeMatcherTest {
     private static final Function<Path, LocalJavaRuntime> DETECTOR = p -> LocalJavaRuntime.createPreInstalled(
             p.getFileName().toString().equals("jdk-17") ? "17.0.2" : "11.0.1", WIN64, "Eclipse Adoptium", p);
 
-    private static final SystemJavaRuntimeMatcher MATCHER = new SystemJavaRuntimeMatcher(DETECTOR, p -> false);
+    private final SystemJavaRuntimeMatcher defaultMatcher = new SystemJavaRuntimeMatcher(DETECTOR, p -> false);
 
     @BeforeEach
     void init() {
@@ -49,7 +51,7 @@ class SystemJavaRuntimeMatcherTest {
     @Test
     void matchingRuntimeIsFound() {
         //when
-        final Optional<LocalJavaRuntime> runtime = MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = defaultMatcher.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
 
         //than
         assertTrue(runtime.isPresent());
@@ -60,17 +62,17 @@ class SystemJavaRuntimeMatcherTest {
 
     @Test
     void versionDoesNotMatch() {
-        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("1.8*"), ANY_VENDOR, WIN64).isPresent());
+        assertFalse(defaultMatcher.find(singletonList(JDK_11), VersionString.fromString("1.8*"), ANY_VENDOR, WIN64).isPresent());
     }
 
     @Test
     void vendorDoesNotMatch() {
-        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ORACLE, WIN64).isPresent());
+        assertFalse(defaultMatcher.find(singletonList(JDK_11), VersionString.fromString("11+"), ORACLE, WIN64).isPresent());
     }
 
     @Test
     void osDoesNotMatch() {
-        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64.getVariant32bit()).isPresent());
+        assertFalse(defaultMatcher.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64.getVariant32bit()).isPresent());
     }
 
     @Test
@@ -79,7 +81,7 @@ class SystemJavaRuntimeMatcherTest {
         RuntimeManagerConfig.setSupportedVersionRange(VersionString.fromString("17+"));
 
         //than
-        assertFalse(MATCHER.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
+        assertFalse(defaultMatcher.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
     }
 
     @Test
@@ -97,7 +99,7 @@ class SystemJavaRuntimeMatcherTest {
     @Test
     void firstMatchingCandidateIsUsed() {
         //when
-        final Optional<LocalJavaRuntime> runtime = MATCHER.find(asList(JDK_17, JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = defaultMatcher.find(asList(JDK_17, JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
 
         //than
         assertTrue(runtime.isPresent());
@@ -107,7 +109,7 @@ class SystemJavaRuntimeMatcherTest {
     @Test
     void laterCandidateIsUsedIfFirstDoesNotMatch() {
         //when
-        final Optional<LocalJavaRuntime> runtime = MATCHER.find(asList(JDK_17, JDK_11), VersionString.fromString("11*"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> runtime = defaultMatcher.find(asList(JDK_17, JDK_11), VersionString.fromString("11*"), ANY_VENDOR, WIN64);
 
         //than
         assertTrue(runtime.isPresent());
@@ -171,6 +173,68 @@ class SystemJavaRuntimeMatcherTest {
 
     @Test
     void noCandidates() {
-        assertFalse(MATCHER.find(emptyList(), VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
+        assertFalse(defaultMatcher.find(emptyList(), VersionString.fromString("11+"), ANY_VENDOR, WIN64).isPresent());
+    }
+
+    @Test
+    void eachJvmIsDetectedOnlyOnceForSeveralRequests() {
+        //given
+        final Map<Path, Integer> detectorCalls = new HashMap<>();
+        final SystemJavaRuntimeMatcher matcher = new SystemJavaRuntimeMatcher(
+                p -> {
+                    detectorCalls.merge(p, 1, Integer::sum);
+                    return DETECTOR.apply(p);
+                }, p -> false);
+
+        //when
+        // like a JNLP file requesting 1.8*, 17+ and 11* (in this order)
+        final Optional<LocalJavaRuntime> first = matcher.find(asList(JDK_11, JDK_17), VersionString.fromString("1.8*"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> second = matcher.find(asList(JDK_11, JDK_17), VersionString.fromString("17+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> third = matcher.find(asList(JDK_11, JDK_17), VersionString.fromString("11*"), ANY_VENDOR, WIN64);
+
+        //than
+        // the cached runtimes are still matched against each request
+        assertFalse(first.isPresent());
+        assertEquals(JDK_17, second.map(LocalJavaRuntime::getJavaHome).orElse(null));
+        assertEquals(JDK_11, third.map(LocalJavaRuntime::getJavaHome).orElse(null));
+        assertEquals(Integer.valueOf(1), detectorCalls.get(JDK_11));
+        assertEquals(Integer.valueOf(1), detectorCalls.get(JDK_17));
+    }
+
+    @Test
+    void failedDetectionIsNotRetried() {
+        //given
+        final AtomicInteger detectorCalls = new AtomicInteger();
+        final SystemJavaRuntimeMatcher matcher = new SystemJavaRuntimeMatcher(
+                p -> {
+                    detectorCalls.incrementAndGet();
+                    throw new IllegalStateException("cannot read properties");
+                }, p -> false);
+
+        //when
+        final Optional<LocalJavaRuntime> first = matcher.find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        final Optional<LocalJavaRuntime> second = matcher.find(singletonList(JDK_11), VersionString.fromString("1.8+"), ANY_VENDOR, WIN64);
+
+        //than
+        assertFalse(first.isPresent());
+        assertFalse(second.isPresent());
+        assertEquals(1, detectorCalls.get());
+    }
+
+    @Test
+    void cacheIsPerInstance() {
+        //given
+        final AtomicInteger detectorCalls = new AtomicInteger();
+        final Function<Path, LocalJavaRuntime> countingDetector = p -> {
+            detectorCalls.incrementAndGet();
+            return DETECTOR.apply(p);
+        };
+
+        //when
+        new SystemJavaRuntimeMatcher(countingDetector, p -> false).find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+        new SystemJavaRuntimeMatcher(countingDetector, p -> false).find(singletonList(JDK_11), VersionString.fromString("11+"), ANY_VENDOR, WIN64);
+
+        //than
+        assertEquals(2, detectorCalls.get());
     }
 }
