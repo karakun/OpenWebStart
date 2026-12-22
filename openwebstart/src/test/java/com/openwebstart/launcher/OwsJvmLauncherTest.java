@@ -1,5 +1,7 @@
 package com.openwebstart.launcher;
 
+import com.openwebstart.config.OwsDefaultsProvider;
+import com.openwebstart.jvm.RuntimeManagerConfig;
 import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import com.openwebstart.jvm.runtimes.Vendor;
@@ -10,7 +12,10 @@ import net.adoptopenjdk.icedteaweb.jnlp.version.VersionId;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionString;
 import net.sourceforge.jnlp.JNLPFile;
 import net.sourceforge.jnlp.JNLPFileFactory;
+import net.sourceforge.jnlp.config.DeploymentConfiguration;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -22,6 +27,7 @@ import java.net.URL;
 import java.nio.file.Paths;
 import java.text.MessageFormat;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +38,17 @@ import java.util.stream.Stream;
 class OwsJvmLauncherTest {
 
     private final LocalJavaRuntime runtimeDummy = new LocalJavaRuntime("1.2.3", OperationSystem.WIN64, "Karakun", Paths.get("some/dummy/path"), LocalDateTime.now(), true, true);
+
+    @BeforeEach
+    void init() {
+        RuntimeManagerConfig.setConfiguration(new DeploymentConfiguration());
+        RuntimeManagerConfig.setSearchOnPathAndJavaHome(true);
+    }
+
+    @AfterEach
+    void reset() {
+        RuntimeManagerConfig.setConfiguration(null);
+    }
 
     @ParameterizedTest
     @MethodSource("testData")
@@ -61,6 +78,121 @@ class OwsJvmLauncherTest {
         launcher.getJavaRuntime(file);
 
         //no 'than' part since the assertations happens in the dummy JavaRuntimeProvider
+    }
+
+    @Test
+    public void testSystemJvmIsUsedAsLastResort() throws Exception {
+        //given
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-8.jnlp"));
+        final List<String> calls = new ArrayList<>();
+        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
+            @Override
+            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
+                calls.add("regular " + version);
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
+                calls.add("system " + version);
+                return Optional.of(runtimeDummy);
+            }
+        };
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertTrue(runtime.isPresent());
+        // all JREs are looked up regularly before the system JVM is considered, the first JRE matched by a system JVM wins
+        Assertions.assertEquals(Arrays.asList("regular 17+", "regular 11*", "system 17+"), calls);
+    }
+
+    @Test
+    public void testSystemJvmIsCheckedForJresInJnlpOrder() throws Exception {
+        //given
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-8.jnlp"));
+        final List<String> calls = new ArrayList<>();
+        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
+            @Override
+            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
+                calls.add("system " + version);
+                return version.equals(VersionString.fromString("11*")) ? Optional.of(runtimeDummy) : Optional.empty();
+            }
+        };
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertTrue(runtime.isPresent());
+        Assertions.assertEquals(Arrays.asList("system 17+", "system 11*"), calls);
+    }
+
+    @Test
+    public void testSystemJvmIsNotCheckedIfLaterJreHasRuntime() throws Exception {
+        //given
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-8.jnlp"));
+        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
+            @Override
+            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
+                // only the second JRE has a regular runtime
+                return version.equals(VersionString.fromString("11*")) ? Optional.of(runtimeDummy) : Optional.empty();
+            }
+
+            @Override
+            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
+                return Assertions.fail("the system JVM must not be checked if a regular runtime was found for any JRE");
+            }
+        };
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertTrue(runtime.isPresent());
+    }
+
+    @Test
+    public void testSystemJvmIsNotCheckedIfDisabled() throws Exception {
+        //given
+        RuntimeManagerConfig.setSearchOnPathAndJavaHome(false);
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-8.jnlp"));
+        final JavaRuntimeProvider provider = new JavaRuntimeProvider() {
+            @Override
+            public Optional<LocalJavaRuntime> getJavaRuntime(VersionString version, Vendor vendor, URL url, boolean require32bit) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<LocalJavaRuntime> getSystemJavaRuntime(VersionString version, Vendor vendor, boolean require32bit) {
+                return Assertions.fail("the system JVM must not be checked if " + OwsDefaultsProvider.SEARCH_JVM_ON_PATH_AND_JAVA_HOME + " is disabled");
+            }
+        };
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertFalse(runtime.isPresent());
+    }
+
+    @Test
+    public void testNoRuntimeIfSystemJvmDoesNotMatch() throws Exception {
+        //given
+        final JNLPFile file = new JNLPFileFactory().create(OwsJvmLauncherTest.class.getResource("jnlp-8.jnlp"));
+        final JavaRuntimeProvider provider = (version, vendor, url, require32bit) -> Optional.empty();
+
+        //when
+        final Optional<?> runtime = new OwsJvmLauncher(provider).getJavaRuntime(file);
+
+        //than
+        Assertions.assertFalse(runtime.isPresent());
     }
 
     @Test

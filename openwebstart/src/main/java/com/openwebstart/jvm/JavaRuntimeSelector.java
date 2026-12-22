@@ -55,15 +55,13 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
         LOG.debug("requested: JRE with version string '{}' and vendor '{}', require 32 bit = {}, from {}", versionString, vendorFromJnlp, require32bit, serverEndpointFromJnlp);
 
         final RuntimeUpdateStrategy updateStrategy = RuntimeManagerConfig.getStrategy();
-        final Vendor vendor = Optional.ofNullable(vendorFromJnlp)
-                .filter(v -> isVendorFromJnlpAllowed())
-                .orElseGet(() -> Vendor.fromStringOrAny(RuntimeManagerConfig.getVendor()));
+        final Vendor vendor = resolveVendor(vendorFromJnlp);
 
         final OperationSystem os = getOperationSystem(require32bit);
 
         LOG.debug("Trying to find local Java runtime. Requested version: '{}', vendor: '{}', os: '{}'", versionString, vendor, os);
 
-        final Optional<LocalJavaRuntime> localRuntime = getBestLocalRuntime(versionString, vendor, os);
+        final Optional<LocalJavaRuntime> localRuntime = LocalRuntimeManager.getInstance().getBestActiveRuntime(versionString, vendor, os);
 
         if (!localRuntime.isPresent()) {
             if (updateStrategy == NO_REMOTE) {
@@ -97,16 +95,21 @@ class JavaRuntimeSelector implements JavaRuntimeProvider {
         }
     }
 
-    /**
-     * @return the best active runtime known to OWS or, if there is none and {@code ows.jvm.manager.searchOnPathAndJavaHome}
-     * is enabled, a matching JVM from the {@code PATH} or in {@code JAVA_HOME}
-     */
-    private Optional<LocalJavaRuntime> getBestLocalRuntime(final VersionString versionString, final Vendor vendor, final OperationSystem os) {
-        final Optional<LocalJavaRuntime> knownRuntime = LocalRuntimeManager.getInstance().getBestActiveRuntime(versionString, vendor, os);
-        if (knownRuntime.isPresent()) {
-            return knownRuntime;
-        }
+    @Override
+    public Optional<LocalJavaRuntime> getSystemJavaRuntime(final VersionString versionString, final Vendor vendorFromJnlp, final boolean require32bit) {
+        Assert.requireNonNull(versionString, "versionString");
+
+        final Vendor vendor = resolveVendor(vendorFromJnlp);
+        final OperationSystem os = getOperationSystem(require32bit);
+
+        LOG.debug("Trying to find system JVM. Requested version: '{}', vendor: '{}', os: '{}'", versionString, vendor, os);
         return systemJavaRuntimeFallback.find(versionString, vendor, os);
+    }
+
+    private Vendor resolveVendor(final Vendor vendorFromJnlp) {
+        return Optional.ofNullable(vendorFromJnlp)
+                .filter(v -> isVendorFromJnlpAllowed())
+                .orElseGet(() -> Vendor.fromStringOrAny(RuntimeManagerConfig.getVendor()));
     }
 
     private boolean isVendorFromJnlpAllowed() {

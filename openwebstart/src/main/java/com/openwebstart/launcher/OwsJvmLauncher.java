@@ -3,6 +3,7 @@ package com.openwebstart.launcher;
 import com.openwebstart.config.OwsDefaultsProvider;
 import com.openwebstart.install4j.Install4JUtils;
 import com.openwebstart.jvm.LocalRuntimeManager;
+import com.openwebstart.jvm.RuntimeManagerConfig;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
 import com.openwebstart.jvm.runtimes.Vendor;
 import com.openwebstart.jvm.ui.dialogs.DialogFactory;
@@ -132,6 +133,20 @@ public class OwsJvmLauncher implements JvmLauncher {
                 final String msg = Translator.getInstance().translate("jvmManager.error.downloadWithDetails", version, jre.getLocation());
                 LOG.warn(msg, e);
                 Notifications.showError(msg);
+            }
+        }
+
+        if (RuntimeManagerConfig.isSearchOnPathAndJavaHome()) {
+            // last resort: the JREs are checked in the order of the JNLP file, the first one matched by a system JVM wins
+            LOG.debug("No suitable runtime found for the JREs requested in the JNLP file, checking system JVMs (PATH and JAVA_HOME)");
+            for (JREDesc jre : jres) {
+                final VersionString version = JvmVersionUtils.fromJnlp(jre.getVersion());
+                final Vendor vendor = Vendor.fromStringOrAny(jre.getVendor());
+                final Optional<LocalJavaRuntime> javaRuntime = javaRuntimeProvider.getSystemJavaRuntime(version, vendor, jre.isRequire32Bit());
+                if (javaRuntime.isPresent()) {
+                    LOG.info("Using system JVM {} since no other suitable runtime was found", javaRuntime.get());
+                    return javaRuntime.map(r -> new RuntimeInfo(r, jre));
+                }
             }
         }
 

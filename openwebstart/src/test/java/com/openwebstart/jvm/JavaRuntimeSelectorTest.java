@@ -3,6 +3,7 @@ package com.openwebstart.jvm;
 import com.openwebstart.jvm.localfinder.SystemRuntimeFinder;
 import com.openwebstart.jvm.os.OperationSystem;
 import com.openwebstart.jvm.runtimes.LocalJavaRuntime;
+import com.openwebstart.jvm.runtimes.Vendor;
 import net.adoptopenjdk.icedteaweb.jnlp.version.VersionString;
 import net.sourceforge.jnlp.config.DeploymentConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -14,12 +15,14 @@ import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.openwebstart.jvm.RuntimeUpdateStrategy.NO_REMOTE;
 import static com.openwebstart.jvm.runtimes.Vendor.ANY_VENDOR;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class JavaRuntimeSelectorTest {
 
@@ -27,6 +30,8 @@ class JavaRuntimeSelectorTest {
     private static final VersionString UNKNOWN_VERSION = VersionString.fromString("99*");
 
     private static final Path SYSTEM_JVM = Paths.get("jdks", "jdk-99").toAbsolutePath();
+
+    private static final String SYSTEM_JVM_VENDOR = "Eclipse Adoptium";
 
     @BeforeEach
     void init() {
@@ -42,12 +47,26 @@ class JavaRuntimeSelectorTest {
     }
 
     @Test
-    void systemJvmIsUsedIfNoLocalRuntimeIsFound() {
+    void regularLookupDoesNotUseSystemJvm() {
         //given
-        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, fallback(true));
+        final AtomicInteger systemLookups = new AtomicInteger();
+        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, fallback(systemLookups));
 
         //when
         final Optional<LocalJavaRuntime> runtime = selector.getJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, null, false);
+
+        //than
+        assertFalse(runtime.isPresent());
+        assertEquals(0, systemLookups.get());
+    }
+
+    @Test
+    void systemJvmIsFound() {
+        //given
+        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, fallback(new AtomicInteger()));
+
+        //when
+        final Optional<LocalJavaRuntime> runtime = selector.getSystemJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, false);
 
         //than
         assertTrue(runtime.isPresent());
@@ -55,21 +74,38 @@ class JavaRuntimeSelectorTest {
     }
 
     @Test
-    void systemJvmIsNotUsedIfDisabled() {
+    void systemJvmMustMatchVendorFromJnlp() {
         //given
-        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, fallback(false));
+        RuntimeManagerConfig.setVendorFromJnlpAllowed(true);
+        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, fallback(new AtomicInteger()));
 
         //when
-        final Optional<LocalJavaRuntime> runtime = selector.getJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, null, false);
+        final Optional<LocalJavaRuntime> otherVendor = selector.getSystemJavaRuntime(UNKNOWN_VERSION, Vendor.fromString("Karakun"), false);
+        final Optional<LocalJavaRuntime> sameVendor = selector.getSystemJavaRuntime(UNKNOWN_VERSION, Vendor.fromString(SYSTEM_JVM_VENDOR), false);
+
+        //than
+        assertFalse(otherVendor.isPresent());
+        assertTrue(sameVendor.isPresent());
+    }
+
+    @Test
+    void systemJvmMustMatchArchitecture() {
+        //given
+        assumeTrue(OperationSystem.getLocalSystem().getVariant32bit() != null, "no 32 bit variant of the local OS");
+        final JavaRuntimeSelector selector = new JavaRuntimeSelector(null, null, fallback(new AtomicInteger()));
+
+        //when
+        final Optional<LocalJavaRuntime> runtime = selector.getSystemJavaRuntime(UNKNOWN_VERSION, ANY_VENDOR, true);
 
         //than
         assertFalse(runtime.isPresent());
     }
 
-    private static SystemJavaRuntimeFallback fallback(final boolean enabled) {
+    private static SystemJavaRuntimeFallback fallback(final AtomicInteger lookups) {
         final SystemRuntimeFinder finder = new SystemRuntimeFinder(Collections.emptyMap(), null) {
             @Override
             public List<Path> findOnPath() {
+                lookups.incrementAndGet();
                 return Collections.singletonList(SYSTEM_JVM);
             }
 
@@ -78,8 +114,8 @@ class JavaRuntimeSelectorTest {
                 return Optional.empty();
             }
         };
-        return new SystemJavaRuntimeFallback(() -> enabled, () -> finder,
-                p -> LocalJavaRuntime.createPreInstalled("99.0.1", OperationSystem.getLocalSystem(), "Eclipse Adoptium", p),
+        return new SystemJavaRuntimeFallback(() -> finder,
+                p -> LocalJavaRuntime.createPreInstalled("99.0.1", OperationSystem.getLocalSystem(), SYSTEM_JVM_VENDOR, p),
                 p -> false);
     }
 }

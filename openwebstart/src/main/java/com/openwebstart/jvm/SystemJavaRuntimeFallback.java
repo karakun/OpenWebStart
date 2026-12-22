@@ -13,61 +13,50 @@ import net.adoptopenjdk.icedteaweb.logging.LoggerFactory;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import static com.openwebstart.config.OwsDefaultsProvider.SEARCH_JVM_ON_PATH_AND_JAVA_HOME;
 import static com.openwebstart.jvm.util.JavaHomeUtils.isSameJvm;
 
 /**
- * Used if no suitable runtime known to OWS was found for a requested JRE: checks whether one of the JVMs found on the
- * {@code PATH} or the one referenced by the {@code JAVA_HOME} environment variable (in this order) matches the requested version, vendor and operating system (including the supported version range).
+ * Finds a JVM on the {@code PATH} or referenced by the {@code JAVA_HOME} environment variable which matches a requested
+ * version, vendor and operating system, including the supported version range from the configuration.
  * <p>
- * Only done if enabled by {@code ows.jvm.manager.searchOnPathAndJavaHome=true}.
- * The {@code PATH} comes first since its first JVM is the one used when running {@code java} on the command line.
- * The JVMs on the {@code PATH} are checked in the order of the {@code PATH}, the first matching one is used.
- * The {@code JAVA_HOME} is only looked at if no JVM on the {@code PATH} matches.
- * The runtime is not added to the runtimes managed by OWS.
- * A JVM which is already known by OWS is ignored since it has already been considered (or was deactivated by the user).
+ * The JVMs on the {@code PATH} are checked first, in the order of the {@code PATH}, so the JVM used when running
+ * {@code java} on the command line comes first. The JVM in {@code JAVA_HOME} is only checked if none of them matches.
+ * The first matching JVM is returned.
+ * <p>
+ * JVMs already known to OWS (active or deactivated) are skipped. The returned runtime is not added to the runtimes
+ * managed by OWS.
  */
 class SystemJavaRuntimeFallback {
 
     private static final Logger LOG = LoggerFactory.getLogger(SystemJavaRuntimeFallback.class);
 
-    private final BooleanSupplier enabled;
     private final Supplier<SystemRuntimeFinder> finder;
     private final Function<Path, LocalJavaRuntime> runtimeDetector;
     private final Predicate<Path> knownJavaHome;
 
     SystemJavaRuntimeFallback() {
-        this(RuntimeManagerConfig::isSearchOnPathAndJavaHome,
-                SystemRuntimeFinder::fromSystem,
+        this(SystemRuntimeFinder::fromSystem,
                 JdkFinder::getLocalJavaRuntime,
                 LocalRuntimeManager.getInstance()::isKnownJavaHome);
     }
 
-    SystemJavaRuntimeFallback(final BooleanSupplier enabled, final Supplier<SystemRuntimeFinder> finder,
-                              final Function<Path, LocalJavaRuntime> runtimeDetector, final Predicate<Path> knownJavaHome) {
-        this.enabled = Assert.requireNonNull(enabled, "enabled");
+    SystemJavaRuntimeFallback(final Supplier<SystemRuntimeFinder> finder, final Function<Path, LocalJavaRuntime> runtimeDetector, final Predicate<Path> knownJavaHome) {
         this.finder = Assert.requireNonNull(finder, "finder");
         this.runtimeDetector = Assert.requireNonNull(runtimeDetector, "runtimeDetector");
         this.knownJavaHome = Assert.requireNonNull(knownJavaHome, "knownJavaHome");
     }
 
     /**
-     * @return a JVM from {@code PATH} or {@code JAVA_HOME} matching the requirements if enabled, otherwise empty
+     * @return a JVM from {@code PATH} or {@code JAVA_HOME} matching the requirements, otherwise empty
      */
     Optional<LocalJavaRuntime> find(final VersionString versionString, final Vendor vendor, final OperationSystem os) {
         Assert.requireNonNull(versionString, "versionString");
         Assert.requireNonNull(vendor, "vendor");
         Assert.requireNonNull(os, "os");
-
-        if (!enabled.getAsBoolean()) {
-            LOG.debug("Not looking for a system JVM since '{}' is not set to true", SEARCH_JVM_ON_PATH_AND_JAVA_HOME);
-            return Optional.empty();
-        }
 
         LOG.info("Looking for a system JVM matching version '{}', vendor '{}' and os '{}'",
                 versionString, vendor, os);

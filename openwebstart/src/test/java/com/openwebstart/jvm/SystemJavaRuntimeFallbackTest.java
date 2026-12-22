@@ -32,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 class SystemJavaRuntimeFallbackTest {
 
@@ -80,27 +79,10 @@ class SystemJavaRuntimeFallbackTest {
     }
 
     @Test
-    void disabled_nothingIsSearched() {
+    void matchingRuntimeIsFound() {
         //given
-        RuntimeManagerConfig.setSearchOnPathAndJavaHome(false);
         final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(
-                RuntimeManagerConfig::isSearchOnPathAndJavaHome,
-                () -> fail("PATH and JAVA_HOME must not be searched if disabled"),
-                DETECTOR, p -> false);
-
-        //when
-        final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("1.8+"), ANY_VENDOR, WIN64);
-
-        //than
-        assertFalse(runtime.isPresent());
-    }
-
-    @Test
-    void enabled_matchingRuntimeIsFound() {
-        //given
-        RuntimeManagerConfig.setSearchOnPathAndJavaHome(true);
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(
-                RuntimeManagerConfig::isSearchOnPathAndJavaHome, () -> finder(emptyList(), JDK_11), DETECTOR, p -> false);
+                () -> finder(emptyList(), JDK_11), DETECTOR, p -> false);
 
         //when
         final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("11+"), ANY_VENDOR, WIN64);
@@ -139,7 +121,7 @@ class SystemJavaRuntimeFallbackTest {
     @Test
     void detectionFails() {
         //given
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> true, () -> finder(emptyList(), JDK_11),
+        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(emptyList(), JDK_11),
                 p -> {
                     throw new IllegalStateException("cannot read properties");
                 }, p -> false);
@@ -184,7 +166,7 @@ class SystemJavaRuntimeFallbackTest {
                 return Optional.of(JDK_11);
             }
         };
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> true, () -> finder, DETECTOR, p -> false);
+        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder, DETECTOR, p -> false);
 
         //when
         final Optional<LocalJavaRuntime> runtime = fallback.find(VersionString.fromString("17+"), ANY_VENDOR, WIN64);
@@ -209,7 +191,7 @@ class SystemJavaRuntimeFallbackTest {
     void jvmsOnPathAreOnlyCheckedUntilTheFirstMatch() {
         //given
         final AtomicInteger detectorCalls = new AtomicInteger();
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> true, () -> finder(asList(JDK_11, JDK_17), null),
+        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(asList(JDK_11, JDK_17), null),
                 p -> {
                     detectorCalls.incrementAndGet();
                     return DETECTOR.apply(p);
@@ -228,7 +210,7 @@ class SystemJavaRuntimeFallbackTest {
     void javaHomeSameAsLaterJvmOnPathIsNotCheckedAgain() {
         //given
         final AtomicInteger detectorCalls = new AtomicInteger();
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> true, () -> finder(asList(JDK_17, JDK_11), JDK_11),
+        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(asList(JDK_17, JDK_11), JDK_11),
                 p -> {
                     detectorCalls.incrementAndGet();
                     return DETECTOR.apply(p);
@@ -246,7 +228,7 @@ class SystemJavaRuntimeFallbackTest {
     void sameJvmInPathAndJavaHomeIsCheckedOnce() {
         //given
         final AtomicInteger detectorCalls = new AtomicInteger();
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> true, () -> finder(singletonList(JDK_11), JDK_11),
+        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(singletonList(JDK_11), JDK_11),
                 p -> {
                     detectorCalls.incrementAndGet();
                     return DETECTOR.apply(p);
@@ -264,7 +246,7 @@ class SystemJavaRuntimeFallbackTest {
     void alreadyKnownRuntimeIsIgnored() {
         //given
         final AtomicBoolean detectorCalled = new AtomicBoolean(false);
-        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> true, () -> finder(singletonList(JDK_17), JDK_11),
+        final SystemJavaRuntimeFallback fallback = new SystemJavaRuntimeFallback(() -> finder(singletonList(JDK_17), JDK_11),
                 p -> {
                     detectorCalled.set(true);
                     return DETECTOR.apply(p);
@@ -284,7 +266,7 @@ class SystemJavaRuntimeFallbackTest {
     }
 
     private static SystemJavaRuntimeFallback fallback(final List<Path> onPath, final Path inJavaHome) {
-        return new SystemJavaRuntimeFallback(() -> true, () -> finder(onPath, inJavaHome), DETECTOR, p -> false);
+        return new SystemJavaRuntimeFallback(() -> finder(onPath, inJavaHome), DETECTOR, p -> false);
     }
 
     private static SystemRuntimeFinder finder(final List<Path> onPath, final Path inJavaHome) {
